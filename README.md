@@ -133,6 +133,34 @@ Same idea — import the repo, Framework preset **Other**, build command empty,
 output directory `.`, then **Deploy**. Add the resulting domain to Firebase's
 authorized domains too.
 
+## Cloud Functions
+
+`functions/index.js` holds three functions (Node 20 runtime, `firebase-admin` 12):
+
+| Function | Trigger | What it does |
+|---|---|---|
+| `resetMyDay` | scheduled, daily 00:05 Asia/Kolkata | clears the My Day flag on every task, so the list starts fresh each morning |
+| `cleanupOnUserDelete` | auth trigger, account deleted | deletes `users/{uid}` and everything under it, so no orphaned data is left |
+| `api` | HTTPS request | health check — returns `{ ok: true, service: "to-do" }` |
+
+Deploy them once, from your machine:
+
+```bash
+npm i -g firebase-tools
+firebase login
+cd to-do
+firebase use --add              # pick your project, alias "default"
+cd functions && npm install && cd ..
+firebase deploy --only functions
+```
+
+Cloud Functions need the **Blaze (pay as you go)** plan; the free Spark plan
+refuses to deploy them. For this app the monthly cost is a rounding error (a
+handful of Firestore reads a day), but set a budget alert anyway.
+
+Health check URL after deploy:
+`https://asia-south1-<your-project-id>.cloudfunctions.net/api`
+
 ## Project structure
 
 ```

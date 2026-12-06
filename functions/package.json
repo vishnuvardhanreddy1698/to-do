@@ -1,0 +1,13 @@
+{
+  "name": "to-do-functions",
+  "private": true,
+  "description": "Cloud Functions for the To-Do app",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^7.4.0"
+  }
+}
