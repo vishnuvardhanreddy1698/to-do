@@ -1,0 +1,18 @@
+# dependencies
+node_modules/
+
+# vercel / firebase local state
+.vercel/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# local backups
+todo-backup-*.json
