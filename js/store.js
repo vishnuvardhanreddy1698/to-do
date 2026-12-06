@@ -1,8 +1,8 @@
 /**
- * Data layer. One interface, two backends:
+ * Data layer: one store per signed-in account.
  *
- *   LocalStore     - localStorage, one device, no account
- *   FirebaseStore  - Firestore under users/{uid}, one account, realtime
+ *   FirebaseStore  - Firestore under users/{uid}: every account keeps its own
+ *                    tasks and lists, in realtime
  *
  * app.js only talks to the methods below, so the UI does not care which one is
  * active. The sample tasks are ordinary tasks that a new account (or a fresh
@@ -11,8 +11,6 @@
 
 import { todayISO, addDaysISO } from './dates.js';
 import { getFirebase } from './firebase.js';
-
-const LS_KEY = 'todo-app.v1';
 
 export const uid = () =>
   Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -79,135 +77,6 @@ export async function seedStarterContent(store) {
     const { id, ...rest } = task;
     const listId = idMap.get(String(task.listId).toLowerCase()) || 'inbox';
     await store.addTask({ ...rest, listId });
-  }
-}
-
-/* ------------------------------------------------------------ this device */
-
-export class LocalStore {
-  mode = 'local';
-  #tasks = [];
-  #lists = [];
-  #subs = new Set();
-
-  constructor() {
-    this.#load();
-  }
-
-  #load() {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const data = JSON.parse(raw);
-        this.#tasks = Array.isArray(data.tasks) ? data.tasks : [];
-        this.#lists = Array.isArray(data.lists) ? data.lists : [];
-        return;
-      }
-    } catch (err) {
-      console.warn('Saved tasks could not be read, starting fresh.', err);
-    }
-    const { lists, tasks } = starterContent();
-    this.#lists = lists.map((l) => ({ ...l, id: uid() }));
-    this.#tasks = tasks.map((t) => {
-      const listId = t.listId === 'inbox' ? 'inbox' : this.#lists.find((l) => l.name.toLowerCase() === String(t.listId).toLowerCase())?.id || 'inbox';
-      return { ...t, listId };
-    });
-    this.#save();
-  }
-
-  #save() {
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ tasks: this.#tasks, lists: this.#lists }));
-    } catch (err) {
-      console.warn('Could not save to localStorage (quota or private mode).', err);
-    }
-  }
-
-  #emit() {
-    const snap = this.snapshot();
-    this.#subs.forEach((fn) => fn(snap));
-  }
-
-  snapshot() {
-    return {
-      tasks: this.#tasks.map((t) => ({ ...t })),
-      lists: this.#lists.map((l) => ({ ...l })),
-    };
-  }
-
-  subscribe(fn) {
-    this.#subs.add(fn);
-    fn(this.snapshot());
-    return () => this.#subs.delete(fn);
-  }
-
-  async addTask(data) {
-    const task = emptyTask({ ...data, order: data.order ?? this.#tasks.length });
-    this.#tasks.push(task);
-    this.#save();
-    this.#emit();
-    return task.id;
-  }
-
-  async updateTask(id, patch) {
-    const task = this.#tasks.find((t) => t.id === id);
-    if (!task) return;
-    Object.assign(task, patch, { updatedAt: nowISO() });
-    this.#save();
-    this.#emit();
-  }
-
-  async removeTask(id) {
-    this.#tasks = this.#tasks.filter((t) => t.id !== id);
-    this.#save();
-    this.#emit();
-  }
-
-  async addList(name) {
-    const list = { id: uid(), name, order: this.#lists.length };
-    this.#lists.push(list);
-    this.#save();
-    this.#emit();
-    return list.id;
-  }
-
-  async updateList(id, patch) {
-    const list = this.#lists.find((l) => l.id === id);
-    if (!list) return;
-    Object.assign(list, patch);
-    this.#save();
-    this.#emit();
-  }
-
-  async removeList(id) {
-    this.#lists = this.#lists.filter((l) => l.id !== id);
-    this.#tasks.forEach((t) => {
-      if (t.listId === id) t.listId = 'inbox';
-    });
-    this.#save();
-    this.#emit();
-  }
-
-  async reorder(ids) {
-    ids.forEach((id, index) => {
-      const task = this.#tasks.find((t) => t.id === id);
-      if (task && task.order !== index) task.order = index;
-    });
-    this.#save();
-    this.#emit();
-  }
-
-  async replaceAll({ tasks, lists }) {
-    this.#tasks = (tasks || []).map((t) => emptyTask(t));
-    this.#lists = (lists || []).map((l) => ({ id: l.id || uid(), name: l.name || 'List', order: l.order || 0 }));
-    this.#save();
-    this.#emit();
-  }
-
-  async clearAll() {
-    this.#tasks = [];
-    this.#save();
-    this.#emit();
   }
 }
 
@@ -355,10 +224,6 @@ export class FirebaseStore {
 }
 
 /* ---------------------------------------------------------------- factory */
-
-export function createLocalStore() {
-  return new LocalStore();
-}
 
 export async function createFirebaseStore(userId) {
   const fb = await getFirebase();

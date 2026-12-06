@@ -1,5 +1,5 @@
 import { APP_VERSION, BUILD_STAMP, hasFirebaseConfig } from './config.js';
-import { createLocalStore, createFirebaseStore, seedStarterContent } from './store.js';
+import { createFirebaseStore, seedStarterContent } from './store.js';
 import { authEnabled, createAuth, friendlyAuthError } from './auth.js';
 import { parseQuickAdd, formatDue, daysFromToday, todayISO, addDaysISO, fromISO, toISO } from './dates.js';
 
@@ -20,6 +20,7 @@ const ICONS = {
   trash: '<path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   moon: '<path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 20c0-3.4 3-5.5 6.5-5.5s6.5 2.1 6.5 5.5"/>',
 };
 
 const icon = (name, size = 17) =>
@@ -80,7 +81,7 @@ const dom = {
   empty: $('#empty'),
   emptyTitle: $('#emptyTitle'),
   emptyText: $('#emptyText'),
-  stamp: null,
+  stamp: $('#stamp'),
   themeBtn: $('#themeBtn'),
   accountBtn: $('#accountBtn'),
   accountMore: $('#accountMore'),
@@ -637,14 +638,23 @@ function applyTheme(theme) {
 }
 
 /* -------------------------------------------------------------- account */
+function initialsOf(label) {
+  const clean = String(label || '').replace(/@.*$/, '').trim();
+  if (!clean) return '';
+  const words = clean.split(/[\s._-]+/).filter(Boolean);
+  return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('').slice(0, 2);
+}
+
 function setAccountUI(user) {
-  const label = user ? user.displayName || user.email || 'Account' : 'This device';
-  dom.accountName.textContent = label;
-  dom.accountSub.textContent = user ? user.email || '' : 'Tasks are saved here';
-  dom.menuName.textContent = label;
-  dom.menuSub.textContent = user ? user.email || '' : 'Tasks are saved on this device';
-  dom.accountBtn.textContent = (String(label).trim()[0] || 'T').toUpperCase();
-  dom.accountBtn.title = label;
+  const name = user ? user.displayName || user.email || '' : '';
+  const initials = initialsOf(name);
+  dom.accountName.textContent = name;
+  dom.accountName.hidden = !name;
+  dom.menuName.textContent = name || 'Account';
+  dom.menuSub.textContent = user ? user.email || '' : '';
+  dom.menuSub.hidden = !(user && user.email);
+  dom.accountBtn.innerHTML = initials ? escapeHtml(initials) : icon('user', 18);
+  dom.accountBtn.title = name || 'Account';
   dom.changePwBtn.hidden = !user;
   dom.signOutBtn.hidden = !user;
 }
@@ -1151,6 +1161,7 @@ function bindDragAndDrop() {
 
 /* ------------------------------------------------------------------ init */
 function paintStaticChrome() {
+  if (dom.stamp) dom.stamp.textContent = `v${APP_VERSION} · ${BUILD_STAMP}`;
   let saved = null;
   try {
     saved = localStorage.getItem('todo-app.theme');
@@ -1168,9 +1179,13 @@ async function init() {
   registerServiceWorker();
 
   if (!authEnabled) {
-    store = createLocalStore();
-    setAccountUI(null);
-    subscribeToStore();
+    // Accounts only: with no Firebase config there is nothing to sign in to.
+    showAuthScreen();
+    authFailed = true;
+    authFailureMessage = 'Sign-in is not set up yet. Add your Firebase project values to js/config.js, then reload.';
+    dom.authSubmit.textContent = 'Unavailable';
+    dom.authSubmit.disabled = true;
+    showAuthError(authFailureMessage);
     return;
   }
 
