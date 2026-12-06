@@ -1,0 +1,14 @@
+# Render blueprint: one static site, no build step.
+#
+# Two ways to deploy this repo on Render:
+#   1. Dashboard: New + -> Static Site -> pick the repo -> Build Command empty,
+#      Publish Directory "." -> Create. No file needed.
+#   2. Blueprint: New + -> Blueprint -> pick the repo -> Render reads this file.
+#
+# If Render ever rejects this file, use route 1; the settings are identical.
+
+services:
+  - type: web
+    name: to-do
+    runtime: static
+    staticPublishPath: .

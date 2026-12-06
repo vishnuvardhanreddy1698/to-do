@@ -81,16 +81,34 @@ const dom = {
   deleteListBtn: $('#deleteListBtn'),
   dataDialog: $('#dataDialog'),
   importFile: $('#importFile'),
+  clearCompletedBtn: $('#clearCompletedBtn'),
 };
 
 /* ----------------------------------------------------------------- utils */
-function showToast(message, type = 'info') {
+function showToast(message, options = {}) {
+  const { type = 'info', actionLabel = null, onAction = null, duration = 2800 } =
+    typeof options === 'string' ? { type: options } : options;
   const node = document.createElement('div');
   node.className = 'toast' + (type === 'error' ? ' error' : '');
-  node.textContent = message;
+  const text = document.createElement('span');
+  text.textContent = message;
+  node.appendChild(text);
+  if (actionLabel && onAction) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', () => {
+      node.remove();
+      onAction();
+    });
+    node.appendChild(btn);
+  }
   dom.toasts.appendChild(node);
-  setTimeout(() => node.remove(), 2600);
+  setTimeout(() => node.remove(), duration);
 }
+
+const short = (s, n = 38) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 
 async function run(promiseFactory, fallbackMessage) {
   try {
@@ -237,6 +255,9 @@ function renderHeader() {
   dom.sort.value = state.sort;
   dom.completedLabel.textContent = `Completed${done.length ? ` (${done.length})` : ''}`;
   dom.completedWrap.hidden = done.length === 0;
+  dom.clearCompletedBtn.hidden = !(state.view.type === 'completed' && total > 0);
+  const open = state.tasks.filter((t) => !t.done).length;
+  document.title = open ? `(${open}) To-Do` : 'To-Do — lists, due dates, labels';
 }
 
 function taskRow(task) {
@@ -302,7 +323,34 @@ async function toggleTask(task) {
 }
 
 async function deleteTask(task) {
-  await run(() => store.removeTask(task.id), 'Could not delete the task');
+  const snapshot = { ...task };
+  try {
+    await store.removeTask(task.id);
+  } catch (err) {
+    console.error(err);
+    showToast(`Could not delete the task: ${err.message || err}`, { type: 'error' });
+    return;
+  }
+  showToast(`Deleted “${short(snapshot.title)}”`, {
+    actionLabel: 'Undo',
+    duration: 5000,
+    onAction: () => run(() => store.addTask({ ...snapshot, id: undefined }), 'Could not restore the task'),
+  });
+}
+
+async function clearCompleted() {
+  const targets = doneTasks();
+  if (!targets.length) return;
+  const ok = window.confirm(`Delete ${targets.length} completed task${targets.length === 1 ? '' : 's'}? This cannot be undone.`);
+  if (!ok) return;
+  try {
+    await Promise.all(targets.map((t) => store.removeTask(t.id)));
+  } catch (err) {
+    console.error(err);
+    showToast(`Could not clear completed tasks: ${err.message || err}`, { type: 'error' });
+    return;
+  }
+  showToast(`Cleared ${targets.length} completed task${targets.length === 1 ? '' : 's'}`);
 }
 
 /* --------------------------------------------------------------- editor */
@@ -510,6 +558,7 @@ function bindEvents() {
   dom.scrim.addEventListener('click', closeNav);
 
   dom.themeBtn.addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+  dom.clearCompletedBtn.addEventListener('click', clearCompleted);
   $('#dataBtn').addEventListener('click', () => dom.dataDialog.showModal());
   $('#closeDataBtn').addEventListener('click', () => dom.dataDialog.close());
   $('#exportBtn').addEventListener('click', exportJson);
@@ -656,6 +705,18 @@ function bindDragAndDrop() {
   });
 }
 
+/* ------------------------------------------------------- offline / install */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (location.protocol !== 'https:' && !local) return; // SW needs a secure context
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('sw.js')
+      .catch((err) => console.warn('Offline support not registered:', err));
+  });
+}
+
 /* ------------------------------------------------------------------ init */
 function paintStaticChrome() {
   dom.stamp.textContent = `v${APP_VERSION} · ${BUILD_STAMP}`;
@@ -679,6 +740,7 @@ async function init() {
   paintStaticChrome();
   bindEvents();
   render();
+  registerServiceWorker();
 
   try {
     store = await createStore();

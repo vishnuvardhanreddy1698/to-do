@@ -22,6 +22,12 @@ saved in the browser (demo mode).
 - **Keyboard** — `n` focuses quick add, `/` focuses search, `Esc` closes.
 - **Dark / light theme** — follows your system on first visit, then remembers.
 - **Backup** — export all tasks and lists to JSON, import them back.
+- **Undo delete** — deleting a task shows a toast with an **Undo** button for five seconds.
+- **Clear completed** — one button in the Completed view removes them all, after a confirm.
+- **Offline and installable** — a service worker caches the app so it opens with no
+  network, and `manifest.webmanifest` lets you install it to a phone home screen or
+  a desktop window.
+- **Open-task count in the tab title** — `(4) To-Do`, so you see it in a background tab.
 - **Mobile** — the sidebar becomes a drawer below 860px.
 - **Build stamp** — version and date in the sidebar footer, so you can tell which
   copy you are looking at.
@@ -95,7 +101,10 @@ It is a static site: no build step, no server, no environment variables.
 After that, every push to `main` redeploys automatically — check that
 **Auto-Deploy** is set to *Yes* in the service's Settings → Build & Deploy.
 
-No `render.yaml` is needed; the dashboard settings above are enough.
+No `render.yaml` is needed; the dashboard settings above are enough. If you would
+rather have the settings in the repo, `render.yaml` holds the same thing and
+**New + → Blueprint** reads it — a blueprint is just a service description file,
+while a Static Site is one service you configure by hand in the dashboard.
 
 ### Alternative: Vercel
 
@@ -111,8 +120,12 @@ css/styles.css      design tokens, layout, dark theme, responsive rules
 js/config.js        Firebase config + version stamp  ← the only file you edit
 js/store.js         data layer: DemoStore (localStorage) and FirebaseStore (Firestore)
 js/dates.js         date helpers + the natural-language parser
-js/app.js           state, rendering, events, drag and drop
+js/app.js           state, rendering, events, drag and drop, undo, offline registration
+sw.js               service worker: network-first with cache fallback
+manifest.webmanifest  installable app metadata
+icon-192.png, icon-512.png, icon-180.png  app icons
 firestore.rules     security rules for Firestore
+render.yaml         optional Render blueprint (same settings as the dashboard)
 vercel.json         static hosting config
 ```
 
