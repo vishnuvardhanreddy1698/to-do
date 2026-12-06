@@ -1,5 +1,6 @@
 import { APP_VERSION, BUILD_STAMP, hasFirebaseConfig } from './config.js';
-import { createStore } from './store.js';
+import { createLocalStore, createFirebaseStore, seedStarterContent } from './store.js';
+import { authEnabled, createAuth, friendlyAuthError } from './auth.js';
 import { parseQuickAdd, describeParse, formatDue, daysFromToday, todayISO } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -12,6 +13,8 @@ const ICONS = {
   upcoming: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
   completed: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.6 2.6L16.2 9"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  moon: '<path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
 };
 
 const icon = (name) =>
@@ -35,9 +38,17 @@ const state = {
   editingListId: null,
   loading: true,
   theme: 'light',
+  authUser: null,
+  pendingSeed: false,
 };
 
 let store = null;
+let authApi = null;
+let unsubscribeStore = null;
+let authMode = 'signin';
+let authReady = false;
+let authFailed = false;
+let authFailureMessage = '';
 
 /* ------------------------------------------------------------- elements */
 const dom = {
@@ -60,9 +71,38 @@ const dom = {
   empty: $('#empty'),
   emptyTitle: $('#emptyTitle'),
   emptyText: $('#emptyText'),
-  modeBadge: $('#modeBadge'),
+  modeBadge: null,
   stamp: $('#stamp'),
   themeBtn: $('#themeBtn'),
+  accountBtn: $('#accountBtn'),
+  accountMenu: $('#accountMenu'),
+  accountName: $('#accountName'),
+  accountSub: $('#accountSub'),
+  changePwBtn: $('#changePwBtn'),
+  backupBtn: $('#backupBtn'),
+  signOutBtn: $('#signOutBtn'),
+  authScreen: $('#authScreen'),
+  authForm: $('#authForm'),
+  authTitle: $('#authTitle'),
+  authSub: $('#authSub'),
+  authEmail: $('#authEmail'),
+  authNameField: $('#authNameField'),
+  authName: $('#authName'),
+  authPassword: $('#authPassword'),
+  authError: $('#authError'),
+  authSubmit: $('#authSubmit'),
+  authToggle: $('#authToggle'),
+  forgotBtn: $('#forgotBtn'),
+  pwDialog: $('#pwDialog'),
+  pwForm: $('#pwForm'),
+  pwEmail: $('#pwEmail'),
+  pwCurrent: $('#pwCurrent'),
+  pwNew: $('#pwNew'),
+  pwConfirm: $('#pwConfirm'),
+  pwError: $('#pwError'),
+  pwSaveBtn: $('#pwSaveBtn'),
+  clearAllBtn: $('#clearAllBtn'),
+  appShell: $('.app'),
   toasts: $('#toasts'),
   taskDialog: $('#taskDialog'),
   taskForm: $('#taskForm'),
@@ -378,7 +418,7 @@ function openEditor(taskId = null) {
 
 async function saveTask() {
   const title = dom.fTitle.value.trim();
-  if (!title) {
+  if (!title || !store) {
     dom.fTitle.focus();
     return;
   }
@@ -407,7 +447,7 @@ async function saveTask() {
 /* ----------------------------------------------------------- quick add */
 function quickAdd() {
   const raw = dom.quickInput.value.trim();
-  if (!raw) return;
+  if (!raw || !store) return;
   const parsed = parseQuickAdd(raw);
   let due = parsed.due;
   if (!due && state.view.type === 'today') due = todayISO();
@@ -446,7 +486,7 @@ function openListEditor(listId = null) {
 
 async function saveList() {
   const name = dom.listName.value.trim();
-  if (!name) {
+  if (!name || !store) {
     dom.listName.focus();
     return;
   }
@@ -508,7 +548,10 @@ async function importJson(file) {
 function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.dataset.theme = theme;
-  dom.themeBtn.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+  const next = theme === 'dark' ? 'light' : 'dark';
+  dom.themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
+  dom.themeBtn.setAttribute('aria-label', `Switch to ${next} theme`);
+  dom.themeBtn.title = `Switch to ${next} theme`;
   try {
     localStorage.setItem('todo-app.theme', theme);
   } catch (err) {
@@ -559,7 +602,43 @@ function bindEvents() {
 
   dom.themeBtn.addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
   dom.clearCompletedBtn.addEventListener('click', clearCompleted);
-  $('#dataBtn').addEventListener('click', () => dom.dataDialog.showModal());
+
+  // account menu
+  dom.accountBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleAccountMenu();
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.account')) closeAccountMenu();
+  });
+  dom.changePwBtn.addEventListener('click', openPasswordDialog);
+  dom.backupBtn.addEventListener('click', () => {
+    closeAccountMenu();
+    dom.dataDialog.showModal();
+  });
+  dom.signOutBtn.addEventListener('click', async () => {
+    closeAccountMenu();
+    if (!authApi) return;
+    await run(() => authApi.signOut(), 'Could not sign out');
+  });
+  $('#brandLink').addEventListener('click', (event) => {
+    event.preventDefault();
+    setView('inbox');
+  });
+
+  // sign in / create account
+  dom.authForm.addEventListener('submit', handleAuthSubmit);
+  dom.authToggle.addEventListener('click', () => setAuthMode(authMode === 'signup' ? 'signin' : 'signup'));
+  dom.forgotBtn.addEventListener('click', () => {
+    setAuthMode('signin');
+    openPasswordDialog();
+  });
+
+  // change password
+  dom.pwForm.addEventListener('submit', savePassword);
+  $('#pwCancelBtn').addEventListener('click', () => dom.pwDialog.close());
+
+  // backup / restore
   $('#closeDataBtn').addEventListener('click', () => dom.dataDialog.close());
   $('#exportBtn').addEventListener('click', exportJson);
   $('#importBtn').addEventListener('click', () => dom.importFile.click());
@@ -568,11 +647,12 @@ function bindEvents() {
     e.target.value = '';
     if (file) importJson(file);
   });
-  $('#resetBtn').addEventListener('click', async () => {
-    if (!window.confirm('Reset to the sample tasks? Your current tasks in this browser are replaced.')) return;
+  dom.clearAllBtn.addEventListener('click', async () => {
+    if (!store) return;
+    if (!window.confirm('Delete all tasks? Lists and settings stay. This cannot be undone.')) return;
     dom.dataDialog.close();
-    await run(() => store.reset(), 'Could not reset');
-    showToast('Demo data restored');
+    await run(() => store.clearAll(), 'Could not delete the tasks');
+    showToast('All tasks deleted');
   });
 
   dom.search.addEventListener('input', (e) => {
@@ -705,6 +785,177 @@ function bindDragAndDrop() {
   });
 }
 
+/* ------------------------------------------------------------- account UI */
+function setAccountUI(user) {
+  const label = user ? user.displayName || user.email || 'Account' : 'This device';
+  dom.accountName.textContent = label;
+  dom.accountSub.textContent = user ? user.email || '' : 'Tasks are saved on this device';
+  dom.accountBtn.textContent = (String(label).trim()[0] || 'T').toUpperCase();
+  dom.accountBtn.title = label;
+  dom.changePwBtn.hidden = !user;
+  dom.signOutBtn.hidden = !user;
+}
+
+function toggleAccountMenu(force) {
+  const open = typeof force === 'boolean' ? force : dom.accountMenu.hidden;
+  dom.accountMenu.hidden = !open;
+  dom.accountBtn.setAttribute('aria-expanded', String(open));
+}
+
+function closeAccountMenu() {
+  if (!dom.accountMenu.hidden) toggleAccountMenu(false);
+}
+
+/* ----------------------------------------------------------- sign in flow */
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === 'signup';
+  dom.authTitle.textContent = signup ? 'Create an account' : 'Sign in';
+  dom.authSub.textContent = signup
+    ? 'Your tasks follow this account on every device.'
+    : 'Use your email and password to open your tasks.';
+  dom.authNameField.hidden = !signup;
+  dom.authToggle.textContent = signup ? 'I already have an account' : 'Create an account';
+  dom.authPassword.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+
+  if (authFailed) {
+    dom.authSubmit.textContent = 'Unavailable';
+    dom.authSubmit.disabled = true;
+    showAuthError(authFailureMessage);
+    return;
+  }
+  dom.authSubmit.textContent = authReady ? (signup ? 'Create account' : 'Sign in') : 'Connecting…';
+  dom.authSubmit.disabled = !authReady;
+  showAuthError('');
+}
+
+function showAuthError(message) {
+  dom.authError.textContent = message || '';
+  dom.authError.hidden = !message;
+}
+
+function showAuthScreen() {
+  setAuthMode('signin');
+  dom.authScreen.hidden = false;
+  dom.appShell.setAttribute('aria-hidden', 'true');
+}
+
+function hideAuthScreen() {
+  dom.authScreen.hidden = true;
+  dom.appShell.removeAttribute('aria-hidden');
+  showAuthError('');
+}
+
+async function handleAuthSubmit(event) {
+  event.preventDefault();
+  if (!authApi) {
+    showAuthError('Still connecting to the sign-in service. Try again in a moment.');
+    return;
+  }
+  const email = dom.authEmail.value.trim();
+  const password = dom.authPassword.value;
+  if (!email) return showAuthError('Enter your email address.');
+  if (password.length < 6) return showAuthError('Use at least 6 characters for the password.');
+
+  dom.authSubmit.disabled = true;
+  showAuthError('');
+  try {
+    if (authMode === 'signup') {
+      state.pendingSeed = true;
+      await authApi.signUp(email, password, dom.authName.value);
+      showToast('Account created');
+    } else {
+      await authApi.signIn(email, password);
+    }
+    dom.authForm.reset();
+  } catch (err) {
+    console.error(err);
+    state.pendingSeed = false;
+    showAuthError(friendlyAuthError(err));
+  } finally {
+    dom.authSubmit.disabled = false;
+  }
+}
+
+/* -------------------------------------------------------- change password */
+function openPasswordDialog() {
+  closeAccountMenu();
+  dom.pwEmail.value = (state.authUser && state.authUser.email) || dom.authEmail.value || '';
+  dom.pwCurrent.value = '';
+  dom.pwNew.value = '';
+  dom.pwConfirm.value = '';
+  dom.pwError.hidden = true;
+  dom.pwDialog.showModal();
+  if (state.authUser) dom.pwCurrent.focus();
+  else dom.pwEmail.focus();
+}
+
+async function savePassword(event) {
+  event.preventDefault();
+  const fail = (message) => {
+    dom.pwError.textContent = message;
+    dom.pwError.hidden = false;
+  };
+  const email = dom.pwEmail.value.trim();
+  const current = dom.pwCurrent.value;
+  const next = dom.pwNew.value;
+
+  // Field checks first, so the form explains itself even before the service answers.
+  if (!email) return fail('Enter the account email.');
+  if (!current) return fail('Enter your current password.');
+  if (next.length < 6) return fail('Use at least 6 characters for the new password.');
+  if (next !== dom.pwConfirm.value) return fail('The two new passwords do not match.');
+  if (next === current) return fail('Choose a password different from the current one.');
+  if (!authApi) return fail('Still connecting to the sign-in service. Try again in a moment.');
+
+  dom.pwSaveBtn.disabled = true;
+  dom.pwError.hidden = true;
+  try {
+    await authApi.changePassword(email, current, next);
+    dom.pwDialog.close();
+    dom.pwForm.reset();
+    showToast('Password updated');
+    hideAuthScreen();
+  } catch (err) {
+    console.error(err);
+    fail(friendlyAuthError(err));
+  } finally {
+    dom.pwSaveBtn.disabled = false;
+  }
+}
+
+/* ----------------------------------------------------------------- stores */
+function subscribeToStore() {
+  if (unsubscribeStore) unsubscribeStore();
+  unsubscribeStore = store.subscribe(async (snap) => {
+    state.tasks = snap.tasks;
+    state.lists = snap.lists;
+    state.loading = Boolean(snap.loading);
+    render();
+    if (state.pendingSeed && !snap.loading) {
+      state.pendingSeed = false;
+      if (!snap.tasks.length && !snap.lists.length) {
+        await run(() => seedStarterContent(store), 'Could not add the starter tasks');
+      }
+    }
+  });
+}
+
+function teardownStore() {
+  if (unsubscribeStore) {
+    unsubscribeStore();
+    unsubscribeStore = null;
+  }
+  if (store && typeof store.stop === 'function') store.stop();
+  store = null;
+  state.tasks = [];
+  state.lists = [];
+  state.loading = false;
+  state.pendingSeed = false;
+  state.view = { type: 'inbox', id: null };
+  render();
+}
+
 /* ------------------------------------------------------- offline / install */
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
@@ -720,13 +971,6 @@ function registerServiceWorker() {
 /* ------------------------------------------------------------------ init */
 function paintStaticChrome() {
   dom.stamp.textContent = `v${APP_VERSION} · ${BUILD_STAMP}`;
-  if (hasFirebaseConfig) {
-    dom.modeBadge.className = 'mode fb';
-    dom.modeBadge.innerHTML = '<span class="dot"></span>Synced to Firebase';
-  } else {
-    dom.modeBadge.className = 'mode';
-    dom.modeBadge.innerHTML = '<span class="dot"></span>Demo mode · saved in this browser';
-  }
   let saved = null;
   try {
     saved = localStorage.getItem('todo-app.theme');
@@ -742,23 +986,47 @@ async function init() {
   render();
   registerServiceWorker();
 
-  try {
-    store = await createStore();
-  } catch (err) {
-    console.error(err);
-    state.loading = false;
-    dom.modeBadge.className = 'mode fb';
-    dom.modeBadge.innerHTML = '<span class="dot"></span>Firebase not reachable';
-    showToast(`Firebase error: ${err.message}`, 'error');
-    render();
+  if (!authEnabled) {
+    store = createLocalStore();
+    setAccountUI(null);
+    subscribeToStore();
     return;
   }
 
-  store.subscribe((snap) => {
-    state.tasks = snap.tasks;
-    state.lists = snap.lists;
-    state.loading = Boolean(snap.loading);
-    render();
+  showAuthScreen();
+  try {
+    authApi = await createAuth();
+    authReady = Boolean(authApi);
+    setAuthMode(authMode);
+  } catch (err) {
+    console.error(err);
+    authReady = false;
+    authFailed = true;
+    authFailureMessage = /import|fetch|network|reach|module/i.test(String(err.message || ''))
+      ? 'Could not load Firebase. Check your internet connection and the values in js/config.js, then reload the page.'
+      : friendlyAuthError(err);
+    dom.authSubmit.disabled = true;
+    dom.authSubmit.textContent = 'Unavailable';
+    showAuthError(authFailureMessage);
+    return;
+  }
+
+  authApi.onChange(async (user) => {
+    state.authUser = user;
+    setAccountUI(user);
+    if (!user) {
+      teardownStore();
+      showAuthScreen();
+      return;
+    }
+    hideAuthScreen();
+    try {
+      store = await createFirebaseStore(user.uid);
+      subscribeToStore();
+    } catch (err) {
+      console.error(err);
+      showToast(`Could not load your tasks: ${err.message || err}`, { type: 'error' });
+    }
   });
 }
 

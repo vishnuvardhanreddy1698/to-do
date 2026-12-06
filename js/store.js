@@ -1,18 +1,18 @@
 /**
  * Data layer. One interface, two backends:
  *
- *   DemoStore     - localStorage, no account, no network (default)
- *   FirebaseStore - anonymous sign-in + Firestore, realtime
+ *   LocalStore     - localStorage, one device, no account
+ *   FirebaseStore  - Firestore under users/{uid}, one account, realtime
  *
- * The UI only talks to the methods below, so switching backends changes nothing
- * in app.js. Every method resolves when the write has been accepted.
+ * app.js only talks to the methods below, so the UI does not care which one is
+ * active. The sample tasks are ordinary tasks that a new account (or a fresh
+ * browser) starts with.
  */
 
-import { firebaseConfig, hasFirebaseConfig } from './config.js';
 import { todayISO, addDaysISO } from './dates.js';
+import { getFirebase } from './firebase.js';
 
 const LS_KEY = 'todo-app.v1';
-const FB_SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
 export const uid = () =>
   Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -37,30 +37,51 @@ function emptyTask(data = {}) {
   };
 }
 
-/** First-run sample content, only in demo mode, only when storage is empty. */
-function seedData() {
+/** Starter content: 3 lists and 13 tasks, dated relative to today. */
+export function starterContent() {
   const t = todayISO();
   const lists = [
-    { id: 'work', name: 'Work', order: 0 },
-    { id: 'personal', name: 'Personal', order: 1 },
+    { name: 'Work', order: 0 },
+    { name: 'Personal', order: 1 },
+    { name: 'College', order: 2 },
   ];
   const tasks = [
     emptyTask({ title: 'Set up the Firebase project', listId: 'work', due: addDaysISO(t, -2), done: true, doneAt: nowISO(), order: 0, priority: 3 }),
     emptyTask({ title: 'Finish the task list UI', listId: 'work', due: t, priority: 1, labels: ['dev'], order: 1 }),
     emptyTask({ title: 'Review pull requests', listId: 'work', due: addDaysISO(t, 1), priority: 2, labels: ['dev'], order: 2, notes: 'Two open PRs from the weekend.' }),
-    emptyTask({ title: 'Buy groceries', listId: 'inbox', due: t, priority: 3, order: 3 }),
-    emptyTask({ title: 'Call home', listId: 'inbox', due: t, priority: 2, order: 4 }),
-    emptyTask({ title: 'Read 20 pages', listId: 'inbox', priority: 4, labels: ['habit'], order: 5 }),
-    emptyTask({ title: 'Renew the bike insurance', listId: 'inbox', due: addDaysISO(t, 6), priority: 3, order: 6 }),
-    emptyTask({ title: 'Plan the weekend trip', listId: 'personal', due: addDaysISO(t, 4), priority: 4, order: 7 }),
+    emptyTask({ title: 'Write the project report', listId: 'college', due: addDaysISO(t, 2), priority: 1, labels: ['college'], order: 3 }),
+    emptyTask({ title: 'Submit the assignment', listId: 'college', due: addDaysISO(t, 5), priority: 2, labels: ['college'], order: 4 }),
+    emptyTask({ title: 'Prepare the viva slides', listId: 'college', due: addDaysISO(t, 6), priority: 3, labels: ['college'], order: 5 }),
+    emptyTask({ title: 'Buy groceries', listId: 'inbox', due: t, priority: 3, order: 6 }),
+    emptyTask({ title: 'Call home', listId: 'inbox', due: t, priority: 2, order: 7 }),
+    emptyTask({ title: 'Read 20 pages', listId: 'inbox', priority: 4, labels: ['habit'], order: 8 }),
+    emptyTask({ title: 'Renew the bike insurance', listId: 'inbox', due: addDaysISO(t, 6), priority: 3, order: 9 }),
+    emptyTask({ title: 'Book a dentist appointment', listId: 'inbox', due: addDaysISO(t, 3), priority: 3, order: 10, notes: 'Ask for a morning slot.' }),
+    emptyTask({ title: 'Plan the weekend trip', listId: 'personal', due: addDaysISO(t, 4), priority: 4, order: 11 }),
+    emptyTask({ title: 'Pay the electricity bill', listId: 'personal', due: addDaysISO(t, 8), priority: 2, order: 12 }),
   ];
   return { lists, tasks };
 }
 
-/* ------------------------------------------------------------------ demo */
+/** Add the starter lists and tasks through whichever store is active. */
+export async function seedStarterContent(store) {
+  const { lists, tasks } = starterContent();
+  const idMap = new Map();
+  for (const list of lists) {
+    const id = await store.addList(list.name);
+    if (id) idMap.set(list.name.toLowerCase(), id);
+  }
+  for (const task of tasks) {
+    const { id, ...rest } = task;
+    const listId = idMap.get(String(task.listId).toLowerCase()) || 'inbox';
+    await store.addTask({ ...rest, listId });
+  }
+}
 
-class DemoStore {
-  mode = 'demo';
+/* ------------------------------------------------------------ this device */
+
+export class LocalStore {
+  mode = 'local';
   #tasks = [];
   #lists = [];
   #subs = new Set();
@@ -79,11 +100,14 @@ class DemoStore {
         return;
       }
     } catch (err) {
-      console.warn('Saved data could not be read, starting fresh.', err);
+      console.warn('Saved tasks could not be read, starting fresh.', err);
     }
-    const seeded = seedData();
-    this.#tasks = seeded.tasks;
-    this.#lists = seeded.lists;
+    const { lists, tasks } = starterContent();
+    this.#lists = lists.map((l) => ({ ...l, id: uid() }));
+    this.#tasks = tasks.map((t) => {
+      const listId = t.listId === 'inbox' ? 'inbox' : this.#lists.find((l) => l.name.toLowerCase() === String(t.listId).toLowerCase())?.id || 'inbox';
+      return { ...t, listId };
+    });
     this.#save();
   }
 
@@ -100,10 +124,6 @@ class DemoStore {
     this.#subs.forEach((fn) => fn(snap));
   }
 
-  async init() {
-    return this;
-  }
-
   snapshot() {
     return {
       tasks: this.#tasks.map((t) => ({ ...t })),
@@ -118,7 +138,7 @@ class DemoStore {
   }
 
   async addTask(data) {
-    const task = emptyTask({ ...data, order: this.#tasks.length });
+    const task = emptyTask({ ...data, order: data.order ?? this.#tasks.length });
     this.#tasks.push(task);
     this.#save();
     this.#emit();
@@ -180,68 +200,67 @@ class DemoStore {
     this.#emit();
   }
 
-  async reset() {
-    const seeded = seedData();
-    this.#tasks = seeded.tasks;
-    this.#lists = seeded.lists;
+  async clearAll() {
+    this.#tasks = [];
     this.#save();
     this.#emit();
   }
 }
 
-/* -------------------------------------------------------------- firebase */
+/* --------------------------------------------------------------- account */
 
-class FirebaseStore {
+export class FirebaseStore {
   mode = 'firebase';
   #tasks = [];
   #lists = [];
   #subs = new Set();
-  #fs = null;
-  #db = null;
-  #uid = null;
+  #fs;
+  #db;
+  #uid;
+  #unsubs = [];
   #loaded = 0;
 
-  async init() {
-    const [appMod, authMod, fsMod] = await Promise.all([
-      import(`${FB_SDK}/firebase-app.js`),
-      import(`${FB_SDK}/firebase-auth.js`),
-      import(`${FB_SDK}/firebase-firestore.js`),
-    ]);
+  constructor({ db, fsMod, uid: userId }) {
+    this.#db = db;
     this.#fs = fsMod;
-    const app = appMod.initializeApp(firebaseConfig);
-    const auth = authMod.getAuth(app);
-    this.#db = fsMod.getFirestore(app);
+    this.#uid = userId;
+  }
 
-    const cred = await authMod.signInAnonymously(auth);
-    this.#uid = cred.user.uid;
+  async start() {
+    const tasksCol = this.#tasksCol();
+    const listsCol = this.#listsCol();
 
-    const tasksCol = fsMod.collection(this.#db, 'users', this.#uid, 'tasks');
-    const listsCol = fsMod.collection(this.#db, 'users', this.#uid, 'lists');
-
-    fsMod.onSnapshot(
-      tasksCol,
-      (snap) => {
-        this.#tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        this.#markLoaded();
-      },
-      (err) => console.error('Tasks listener failed', err),
+    this.#unsubs.push(
+      this.#fs.onSnapshot(
+        tasksCol,
+        (snap) => {
+          this.#tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          this.#loaded += 1;
+          this.#emit();
+        },
+        (err) => console.error('Tasks listener failed', err),
+      ),
     );
 
-    fsMod.onSnapshot(
-      listsCol,
-      (snap) => {
-        this.#lists = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        this.#markLoaded();
-      },
-      (err) => console.error('Lists listener failed', err),
+    this.#unsubs.push(
+      this.#fs.onSnapshot(
+        listsCol,
+        (snap) => {
+          this.#lists = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          this.#loaded += 1;
+          this.#emit();
+        },
+        (err) => console.error('Lists listener failed', err),
+      ),
     );
 
     return this;
   }
 
-  #markLoaded() {
-    this.#loaded += 1;
-    this.#emit();
+  stop() {
+    this.#unsubs.forEach((fn) => fn());
+    this.#unsubs = [];
+    this.#subs.clear();
   }
 
   #emit() {
@@ -261,7 +280,7 @@ class FirebaseStore {
     return {
       tasks: this.#tasks.map((t) => ({ ...t })),
       lists: this.#lists.map((l) => ({ ...l })),
-      loading: this.#loaded === 0,
+      loading: this.#loaded < 2,
     };
   }
 
@@ -314,30 +333,33 @@ class FirebaseStore {
     this.#tasks.forEach((t) => batch.delete(this.#fs.doc(this.#tasksCol(), t.id)));
     this.#lists.forEach((l) => batch.delete(this.#fs.doc(this.#listsCol(), l.id)));
     (lists || []).forEach((l) => {
-      const ref = this.#fs.doc(this.#listsCol());
-      batch.set(ref, { name: l.name || 'List', order: l.order || 0 });
+      batch.set(this.#fs.doc(this.#listsCol()), { name: l.name || 'List', order: l.order || 0 });
     });
     (tasks || []).forEach((t) => {
-      const ref = this.#fs.doc(this.#tasksCol());
       const task = emptyTask(t);
       delete task.id;
-      batch.set(ref, task);
+      batch.set(this.#fs.doc(this.#tasksCol()), task);
     });
     await batch.commit();
   }
 
-  async reset() {
-    throw new Error('Reset is only available in demo mode.');
+  async clearAll() {
+    const batch = this.#fs.writeBatch(this.#db);
+    this.#tasks.forEach((t) => batch.delete(this.#fs.doc(this.#tasksCol(), t.id)));
+    await batch.commit();
   }
 }
 
-export async function createStore() {
-  if (!hasFirebaseConfig) {
-    const store = new DemoStore();
-    await store.init();
-    return store;
-  }
-  const store = new FirebaseStore();
-  await store.init();
+/* ---------------------------------------------------------------- factory */
+
+export function createLocalStore() {
+  return new LocalStore();
+}
+
+export async function createFirebaseStore(userId) {
+  const fb = await getFirebase();
+  if (!fb) throw new Error('Firebase is not configured.');
+  const store = new FirebaseStore({ db: fb.db, fsMod: fb.fsMod, uid: userId });
+  await store.start();
   return store;
 }

@@ -6,9 +6,9 @@ step, no framework, no npm install. Open `index.html` and it works.
 **Live:** <https://to-do-qedz.onrender.com/> — deployed on Render as a static site
 (`render.yaml` blueprint, no build command, publish directory `.`).
 
-Optional Firebase backend: fill in `js/config.js` and the same UI syncs to
-Firestore in realtime with anonymous sign-in. Leave it blank and everything is
-saved in the browser (demo mode).
+Fill in `js/config.js` with your Firebase web config and the app gets email +
+password accounts: tasks sync to Firestore per account, on every device. Leave it
+blank and everything is saved on the device instead, with no login screen.
 
 ## Features
 
@@ -25,6 +25,12 @@ saved in the browser (demo mode).
 - **Keyboard** — `n` focuses quick add, `/` focuses search, `Esc` closes.
 - **Dark / light theme** — follows your system on first visit, then remembers.
 - **Backup** — export all tasks and lists to JSON, import them back.
+- **Email + password accounts** — sign up, sign in, sign out, with each account's
+  tasks kept in Firestore under its own user id.
+- **Change password** — "forgot password" asks for the current password and sets a
+  new one. No OTP, no reset email, no SMTP.
+- **Navbar** — logo, search, theme icon and an account menu (name, change password,
+  backup, sign out).
 - **Undo delete** — deleting a task shows a toast with an **Undo** button for five seconds.
 - **Clear completed** — one button in the Completed view removes them all, after a confirm.
 - **Offline and installable** — a service worker caches the app so it opens with no
@@ -48,14 +54,15 @@ python3 -m http.server 8080
 
 ## Connect Firebase (optional)
 
-**Do you need it?** No. Without Firebase the app runs in demo mode: tasks are
-saved in the browser's `localStorage`, which survives refreshes and restarts on
-that device, and JSON export/import covers backup. Add Firebase only if you want
-tasks to follow you across devices/browsers, or a real backend on your resume.
+**Do you need it?** No. Without Firebase the app runs without any backend: tasks
+are saved in the browser's `localStorage`, which survives refreshes and restarts
+on that device, and JSON export/import covers backup. Add Firebase when you want
+accounts and tasks that follow you across devices.
 
 1. [Firebase Console](https://console.firebase.google.com) → **Add project**.
 2. **Build → Firestore Database → Create database** → production mode → pick a region.
-3. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable**.
+3. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
+   (Not "Anonymous" — this app uses real accounts.)
 4. **Project settings (gear) → Your apps → Web `</>`** → register the app →
    copy the `firebaseConfig` values into `js/config.js`.
 5. Publish the security rules from `firestore.rules`:
@@ -75,6 +82,8 @@ follow the signed-in browser across devices/tabs.
 ```
 users/{uid}/lists/{listId}   { name, order }
 users/{uid}/tasks/{taskId}   { title, notes, listId, due, priority, labels[], done, doneAt, order, createdAt, updatedAt }
+
+The `{uid}` is the Firebase Auth user id, so one account never sees another's tasks.
 ```
 
 Every user can only read and write their own documents:
@@ -125,7 +134,9 @@ authorized domains too.
 index.html          markup and dialogs
 css/styles.css      design tokens, layout, dark theme, responsive rules
 js/config.js        Firebase config + version stamp  ← the only file you edit
-js/store.js         data layer: DemoStore (localStorage) and FirebaseStore (Firestore)
+js/firebase.js      one shared Firebase app (auth + Firestore)
+js/auth.js          email/password sign-in, sign-up, change password, error messages
+js/store.js         data layer: LocalStore (localStorage) and FirebaseStore (Firestore)
 js/dates.js         date helpers + the natural-language parser
 js/app.js           state, rendering, events, drag and drop, undo, offline registration
 sw.js               service worker: network-first with cache fallback
@@ -140,8 +151,8 @@ vercel.json         static hosting config
 
 - Web Firebase config values are public identifiers, not secrets; access is
   enforced by the security rules.
-- Demo-mode data lives in `localStorage` under `todo-app.v1`, so it is per browser
-  and per device. Export a backup before clearing site data.
+- Without a Firebase config, data lives in `localStorage` under `todo-app.v1`, so it
+  is per browser and per device. Export a backup before clearing site data.
 - Anonymous sign-in keeps a stable user id in that browser. If you later add real
   accounts (email/Google), migrate the anonymous user with
   `linkWithCredential` so their tasks stay attached.
