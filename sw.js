@@ -6,12 +6,12 @@
  * last working copy. Bump CACHE when the core asset list changes.
  */
 
-const CACHE = 'to-do-v8';
+const CACHE = 'to-do-v9';
 const CORE = [
   './',
   './index.html',
-  './css/styles.css?v=7',
-  './js/app.js?v=7',
+  './css/styles.css?v=8',
+  './js/app.js?v=8',
   './js/store.js',
   './js/dates.js',
   './js/firebase.js',

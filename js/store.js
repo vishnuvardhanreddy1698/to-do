@@ -48,28 +48,32 @@ export function starterContent() {
     { name: 'College', order: 2 },
   ];
   const tasks = [
-    emptyTask({ title: 'Set up the Firebase project', listId: 'work', due: addDaysISO(t, -2), done: true, doneAt: nowISO(), order: 0, priority: 3 }),
-    emptyTask({ title: 'Finish the task list UI', listId: 'work', due: t, priority: 1, labels: ['dev'], order: 1, important: true, myDay: true }),
-    emptyTask({ title: 'Review pull requests', listId: 'work', due: addDaysISO(t, 1), priority: 2, labels: ['dev'], order: 2, notes: 'Two open PRs from the weekend.' }),
-    emptyTask({ title: 'Write the project report', listId: 'college', due: addDaysISO(t, 2), priority: 1, labels: ['college'], order: 3 }),
-    emptyTask({ title: 'Submit the assignment', listId: 'college', due: addDaysISO(t, 5), priority: 2, labels: ['college'], order: 4, important: true }),
-    emptyTask({ title: 'Prepare the viva slides', listId: 'college', due: addDaysISO(t, 6), priority: 3, labels: ['college'], order: 5 }),
-    emptyTask({ title: 'Buy groceries', listId: 'inbox', due: t, priority: 3, order: 6, myDay: true }),
-    emptyTask({ title: 'Call home', listId: 'inbox', due: t, priority: 2, order: 7 }),
-    emptyTask({ title: 'Read 20 pages', listId: 'inbox', priority: 4, labels: ['habit'], order: 8 }),
-    emptyTask({ title: 'Renew the bike insurance', listId: 'inbox', due: addDaysISO(t, 6), priority: 3, order: 9 }),
-    emptyTask({ title: 'Book a dentist appointment', listId: 'inbox', due: addDaysISO(t, 3), priority: 3, order: 10, notes: 'Ask for a morning slot.' }),
-    emptyTask({ title: 'Plan the weekend trip', listId: 'personal', due: addDaysISO(t, 4), priority: 4, order: 11 }),
-    emptyTask({ title: 'Pay the electricity bill', listId: 'personal', due: addDaysISO(t, 8), priority: 2, order: 12 }),
+    emptyTask({ title: 'Finish the task list UI', listId: 'work', due: t, priority: 1, labels: ['dev'], order: 0, important: true, myDay: true }),
+    emptyTask({ title: 'Review pull requests', listId: 'work', due: addDaysISO(t, 1), priority: 2, labels: ['dev'], order: 1, notes: 'Two open PRs from the weekend.' }),
+    emptyTask({ title: 'Write the project report', listId: 'college', due: addDaysISO(t, 2), priority: 1, labels: ['college'], order: 2, important: true }),
+    emptyTask({ title: 'Submit the assignment', listId: 'college', due: addDaysISO(t, 5), priority: 2, labels: ['college'], order: 3 }),
+    emptyTask({ title: 'Buy groceries', listId: 'inbox', due: t, priority: 3, order: 4, myDay: true }),
+    emptyTask({ title: 'Call home', listId: 'inbox', due: t, priority: 2, order: 5 }),
+    emptyTask({ title: 'Renew the bike insurance', listId: 'inbox', due: addDaysISO(t, 6), priority: 3, order: 6 }),
   ];
   return { lists, tasks };
 }
 
-/** Add the starter lists and tasks through whichever store is active. */
+/**
+ * Add the starter lists and tasks through the active store. Lists that already
+ * exist (same name, any case) are reused instead of duplicated.
+ */
 export async function seedStarterContent(store) {
   const { lists, tasks } = starterContent();
+  const existing = (store.snapshot().lists || []).map((l) => ({ ...l }));
   const idMap = new Map();
+
   for (const list of lists) {
+    const found = existing.find((l) => String(l.name).toLowerCase() === list.name.toLowerCase());
+    if (found) {
+      idMap.set(list.name.toLowerCase(), found.id);
+      continue;
+    }
     const id = await store.addList(list.name);
     if (id) idMap.set(list.name.toLowerCase(), id);
   }
@@ -93,10 +97,16 @@ export class FirebaseStore {
   #unsubs = [];
   #loaded = 0;
 
-  constructor({ db, fsMod, uid: userId }) {
+  constructor({ db, fsMod, uid: userId, onError = null }) {
     this.#db = db;
     this.#fs = fsMod;
     this.#uid = userId;
+    this.onError = onError;
+  }
+
+  #fail(where, err) {
+    console.error(`${where} listener failed`, err);
+    if (typeof this.onError === 'function') this.onError(err, where);
   }
 
   async start() {
@@ -111,7 +121,7 @@ export class FirebaseStore {
           this.#loaded += 1;
           this.#emit();
         },
-        (err) => console.error('Tasks listener failed', err),
+        (err) => this.#fail('Tasks', err),
       ),
     );
 
@@ -123,7 +133,7 @@ export class FirebaseStore {
           this.#loaded += 1;
           this.#emit();
         },
-        (err) => console.error('Lists listener failed', err),
+        (err) => this.#fail('Lists', err),
       ),
     );
 
@@ -225,10 +235,10 @@ export class FirebaseStore {
 
 /* ---------------------------------------------------------------- factory */
 
-export async function createFirebaseStore(userId) {
+export async function createFirebaseStore(userId, onError = null) {
   const fb = await getFirebase();
   if (!fb) throw new Error('Firebase is not configured.');
-  const store = new FirebaseStore({ db: fb.db, fsMod: fb.fsMod, uid: userId });
+  const store = new FirebaseStore({ db: fb.db, fsMod: fb.fsMod, uid: userId, onError });
   await store.start();
   return store;
 }

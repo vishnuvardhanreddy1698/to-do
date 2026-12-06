@@ -46,6 +46,7 @@ const state = {
   listsOpen: true,
   theme: 'dark',
   loading: true,
+  loadError: '',
   authUser: null,
   pendingSeed: false,
 };
@@ -91,6 +92,7 @@ const dom = {
   menuName: $('#menuName'),
   menuSub: $('#menuSub'),
   changePwBtn: $('#changePwBtn'),
+  starterBtn: $('#starterBtn'),
   backupBtn: $('#backupBtn'),
   themeMenuBtn: $('#themeMenuBtn'),
   signOutBtn: $('#signOutBtn'),
@@ -335,12 +337,19 @@ function renderPane() {
   const isEmpty = main.length === 0 && done.length === 0;
   dom.empty.hidden = !isEmpty;
   if (isEmpty) {
-    dom.emptyTitle.textContent = state.loading ? 'Loading your tasks…' : state.search ? 'No matches' : 'Nothing here yet';
-    dom.emptyText.textContent = state.loading
-      ? 'Connecting to your account.'
-      : state.search
-        ? `Nothing found for “${state.search}”.`
-        : 'Add a task below to get started.';
+    if (state.loadError) {
+      dom.emptyTitle.textContent = 'Could not load your tasks';
+      dom.emptyText.textContent = state.loadError;
+    } else if (state.loading) {
+      dom.emptyTitle.textContent = 'Loading your tasks…';
+      dom.emptyText.textContent = 'Connecting to your account.';
+    } else if (state.search) {
+      dom.emptyTitle.textContent = 'No matches';
+      dom.emptyText.textContent = `Nothing found for “${state.search}”.`;
+    } else {
+      dom.emptyTitle.textContent = 'Nothing here yet';
+      dom.emptyText.textContent = 'Add a task below, or use “Add starter tasks” in the account menu.';
+    }
   }
 
   const openCount = state.tasks.filter((t) => !t.done).length;
@@ -656,6 +665,7 @@ function setAccountUI(user) {
   dom.accountBtn.innerHTML = initials ? escapeHtml(initials) : icon('user', 18);
   dom.accountBtn.title = name || 'Account';
   dom.changePwBtn.hidden = !user;
+  dom.starterBtn.hidden = !user;
   dom.signOutBtn.hidden = !user;
 }
 
@@ -840,6 +850,7 @@ function subscribeToStore() {
     state.tasks = snap.tasks;
     state.lists = snap.lists;
     state.loading = Boolean(snap.loading);
+    if (!snap.loading) state.loadError = '';
     if (state.selectedId && !state.tasks.some((t) => t.id === state.selectedId)) state.selectedId = null;
     render();
     if (state.pendingSeed && !snap.loading) {
@@ -952,6 +963,13 @@ function bindEvents() {
   });
 
   dom.changePwBtn.addEventListener('click', openPasswordDialog);
+  dom.starterBtn.addEventListener('click', async () => {
+    closeAccountMenu();
+    if (!store) return;
+    if (state.tasks.length && !window.confirm(`You already have ${state.tasks.length} task(s). Add the 7 starter tasks as well?`)) return;
+    const added = await run(() => seedStarterContent(store), 'Could not add the starter tasks');
+    if (added !== undefined) showToast('Starter tasks added');
+  });
   dom.backupBtn.addEventListener('click', () => {
     closeAccountMenu();
     dom.dataDialog.showModal();
@@ -1217,7 +1235,15 @@ async function init() {
     }
     hideAuthScreen();
     try {
-      store = await createFirebaseStore(user.uid);
+      store = await createFirebaseStore(user.uid, (err) => {
+        const raw = String((err && err.message) || err);
+        state.loadError = /permission|insufficient/i.test(raw)
+          ? 'Firestore refused the request. Publish the rules from firestore.rules in the Firebase console (Firestore → Rules → Publish), then reload.'
+          : /network|unavailable|offline/i.test(raw)
+            ? 'No connection to Firestore. Check your network, then reload.'
+            : raw;
+        render();
+      });
       subscribeToStore();
     } catch (err) {
       console.error(err);
