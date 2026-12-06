@@ -1,43 +1,50 @@
 import { APP_VERSION, BUILD_STAMP, hasFirebaseConfig } from './config.js';
 import { createLocalStore, createFirebaseStore, seedStarterContent } from './store.js';
 import { authEnabled, createAuth, friendlyAuthError } from './auth.js';
-import { parseQuickAdd, describeParse, formatDue, daysFromToday, todayISO } from './dates.js';
+import { parseQuickAdd, formatDue, daysFromToday, todayISO, addDaysISO, fromISO, toISO } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* ---------------------------------------------------------------- icons */
 const ICONS = {
-  inbox: '<path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M4 13 6.5 5h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',
-  today: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
-  upcoming: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
-  completed: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.6 2.6L16.2 9"/>',
-  list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
-  moon: '<path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
+  star: '<path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1L4.5 10l5.2-.8z"/>',
+  starFill: '<path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1L4.5 10l5.2-.8z" fill="currentColor"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  trash: '<path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  moon: '<path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
 };
 
-const icon = (name) =>
-  `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.list}</svg>`;
+const icon = (name, size = 17) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.list}</svg>`;
+
+const LIST_COLORS = ['#4f8ff7', '#e8783c', '#8f6ce0', '#38b2a3', '#e05c8a', '#c9a227', '#5aa9e6', '#8bbf5a'];
 
 const VIEWS = [
-  { id: 'inbox', label: 'Inbox', icon: 'inbox' },
-  { id: 'today', label: 'Today', icon: 'today' },
-  { id: 'upcoming', label: 'Upcoming', icon: 'upcoming' },
-  { id: 'completed', label: 'Completed', icon: 'completed' },
+  { id: 'myday', label: 'My Day', icon: 'sun' },
+  { id: 'important', label: 'Important', icon: 'star' },
+  { id: 'planned', label: 'Planned', icon: 'calendar' },
+  { id: 'tasks', label: 'Tasks', icon: 'home' },
 ];
 
 const state = {
   tasks: [],
   lists: [],
-  view: { type: 'inbox', id: null },
+  view: { type: 'tasks', id: null },
   search: '',
   sort: 'manual',
+  selectedId: null,
   showCompleted: false,
-  editingId: null,
-  editingListId: null,
+  listsOpen: true,
+  theme: 'dark',
   loading: true,
-  theme: 'light',
   authUser: null,
   pendingSeed: false,
 };
@@ -52,35 +59,66 @@ let authFailureMessage = '';
 
 /* ------------------------------------------------------------- elements */
 const dom = {
-  sidebar: $('#sidebar'),
-  scrim: $('#scrim'),
+  app: $('#app'),
+  rail: $('#rail'),
+  scrim: null,
   smartNav: $('#smartNav'),
   listNav: $('#listNav'),
+  listsToggle: $('#listsToggle'),
   viewTitle: $('#viewTitle'),
-  viewCount: $('#viewCount'),
   search: $('#search'),
   sort: $('#sort'),
   quickForm: $('#quickAdd'),
   quickInput: $('#quickInput'),
-  parseHint: $('#parseHint'),
+  paneScroll: $('#paneScroll'),
   taskList: $('#taskList'),
   completedWrap: $('#completedWrap'),
   completedList: $('#completedList'),
   completedToggle: $('#completedToggle'),
   completedLabel: $('#completedLabel'),
+  clearCompletedBtn: $('#clearCompletedBtn'),
   empty: $('#empty'),
   emptyTitle: $('#emptyTitle'),
   emptyText: $('#emptyText'),
-  modeBadge: null,
-  stamp: $('#stamp'),
+  stamp: null,
   themeBtn: $('#themeBtn'),
   accountBtn: $('#accountBtn'),
+  accountMore: $('#accountMore'),
   accountMenu: $('#accountMenu'),
   accountName: $('#accountName'),
   accountSub: $('#accountSub'),
+  menuName: $('#menuName'),
+  menuSub: $('#menuSub'),
   changePwBtn: $('#changePwBtn'),
   backupBtn: $('#backupBtn'),
+  themeMenuBtn: $('#themeMenuBtn'),
   signOutBtn: $('#signOutBtn'),
+  detail: $('#detail'),
+  dCheck: $('#dCheck'),
+  dTitle: $('#dTitle'),
+  dStar: $('#dStar'),
+  dClose: $('#dClose'),
+  addStepBtn: $('#addStepBtn'),
+  stepList: $('#stepList'),
+  dMyDay: $('#dMyDay'),
+  dMyDayLabel: $('#dMyDayLabel'),
+  dDueRow: $('#dDueRow'),
+  dDueLabel: $('#dDueLabel'),
+  dDue: $('#dDue'),
+  dDueClear: $('#dDueClear'),
+  dRepeat: $('#dRepeat'),
+  dNotes: $('#dNotes'),
+  dCreated: $('#dCreated'),
+  dDelete: $('#dDelete'),
+  listDialog: $('#listDialog'),
+  listForm: $('#listForm'),
+  listDialogTitle: $('#listDialogTitle'),
+  listName: $('#listName'),
+  deleteListBtn: $('#deleteListBtn'),
+  dataDialog: $('#dataDialog'),
+  importFile: $('#importFile'),
+  clearAllBtn: $('#clearAllBtn'),
+  toasts: $('#toasts'),
   authScreen: $('#authScreen'),
   authForm: $('#authForm'),
   authTitle: $('#authTitle'),
@@ -101,32 +139,11 @@ const dom = {
   pwConfirm: $('#pwConfirm'),
   pwError: $('#pwError'),
   pwSaveBtn: $('#pwSaveBtn'),
-  clearAllBtn: $('#clearAllBtn'),
-  appShell: $('.app'),
-  toasts: $('#toasts'),
-  taskDialog: $('#taskDialog'),
-  taskForm: $('#taskForm'),
-  taskDialogTitle: $('#taskDialogTitle'),
-  fTitle: $('#fTitle'),
-  fNotes: $('#fNotes'),
-  fList: $('#fList'),
-  fDue: $('#fDue'),
-  fPriority: $('#fPriority'),
-  fLabels: $('#fLabels'),
-  deleteTaskBtn: $('#deleteTaskBtn'),
-  listDialog: $('#listDialog'),
-  listForm: $('#listForm'),
-  listDialogTitle: $('#listDialogTitle'),
-  listName: $('#listName'),
-  deleteListBtn: $('#deleteListBtn'),
-  dataDialog: $('#dataDialog'),
-  importFile: $('#importFile'),
-  clearCompletedBtn: $('#clearCompletedBtn'),
 };
 
 /* ----------------------------------------------------------------- utils */
 function showToast(message, options = {}) {
-  const { type = 'info', actionLabel = null, onAction = null, duration = 2800 } =
+  const { type = 'info', actionLabel = null, onAction = null, duration = 3000 } =
     typeof options === 'string' ? { type: options } : options;
   const node = document.createElement('div');
   node.className = 'toast' + (type === 'error' ? ' error' : '');
@@ -150,44 +167,60 @@ function showToast(message, options = {}) {
 
 const short = (s, n = 38) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 
+function debounce(fn, ms = 320) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
 async function run(promiseFactory, fallbackMessage) {
   try {
     return await promiseFactory();
   } catch (err) {
     console.error(err);
-    showToast(`${fallbackMessage}: ${err.message || err}`, 'error');
+    showToast(`${fallbackMessage}: ${err.message || err}`, { type: 'error' });
     return undefined;
   }
 }
 
 const nextOrder = () => state.tasks.reduce((max, t) => Math.max(max, Number(t.order) || 0), 0) + 1;
 
-function defaultListId() {
-  if (state.view.type === 'list') return state.view.id;
-  return 'inbox';
+function listName(id) {
+  if (!id || id === 'inbox') return 'Tasks';
+  const found = state.lists.find((l) => l.id === id);
+  return found ? found.name : 'Tasks';
 }
 
-function listName(id) {
-  if (!id || id === 'inbox') return 'Inbox';
-  const found = state.lists.find((l) => l.id === id);
-  return found ? found.name : 'Inbox';
+function listColor(id) {
+  const index = state.lists.findIndex((l) => l.id === id);
+  return LIST_COLORS[(index < 0 ? 0 : index) % LIST_COLORS.length];
 }
+
+function dueText(iso) {
+  if (!iso) return '';
+  const diff = daysFromToday(iso);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff === -1) return 'Yesterday';
+  const d = fromISO(iso);
+  const weekday = d.toLocaleDateString('en-GB', { weekday: 'short' });
+  const dayMonth = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `${weekday}, ${dayMonth}`;
+}
+
+const isOverdue = (task) => Boolean(task.due) && daysFromToday(task.due) < 0 && !task.done;
 
 /* --------------------------------------------------------------- queries */
-/** Does the task belong to the current view? (done state handled separately) */
-function scopeMatch(task) {
-  const today = todayISO();
+function baseMatch(task) {
   switch (state.view.type) {
-    case 'inbox':
-      return (task.listId || 'inbox') === 'inbox';
-    case 'today': {
-      const diff = daysFromToday(task.due, today);
-      return diff !== null && diff <= 0;
-    }
-    case 'upcoming': {
-      const diff = daysFromToday(task.due, today);
-      return diff !== null && diff > 0;
-    }
+    case 'myday':
+      return Boolean(task.myDay);
+    case 'important':
+      return Boolean(task.important);
+    case 'planned':
+      return Boolean(task.due);
     case 'list':
       return task.listId === state.view.id;
     default:
@@ -212,55 +245,49 @@ function sortTasks(list) {
   switch (state.sort) {
     case 'due':
       return arr.sort((a, b) => String(a.due || '9999-12-31').localeCompare(String(b.due || '9999-12-31')) || byOrder(a, b));
-    case 'priority':
-      return arr.sort((a, b) => (Number(a.priority) || 4) - (Number(b.priority) || 4) || byOrder(a, b));
+    case 'important':
+      return arr.sort((a, b) => Number(b.important || 0) - Number(a.important || 0) || byOrder(a, b));
     case 'created':
       return arr.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    case 'alpha':
+      return arr.sort((a, b) => String(a.title).localeCompare(String(b.title)));
     default:
       return arr.sort(byOrder);
   }
 }
 
-const activeTasks = () => sortTasks(state.tasks.filter((t) => scopeMatch(t) && !t.done && matchesSearch(t)));
-const doneTasks = () => sortTasks(state.tasks.filter((t) => scopeMatch(t) && t.done && matchesSearch(t)));
+const activeTasks = () => sortTasks(state.tasks.filter((t) => baseMatch(t) && !t.done && matchesSearch(t)));
+const doneTasks = () => sortTasks(state.tasks.filter((t) => baseMatch(t) && t.done && matchesSearch(t)));
 
-/** What the main list shows right now: done matches are folded in while searching. */
 function mainTasks() {
-  const done = doneTasks();
-  if (state.view.type === 'completed') return done;
-  if (searching()) return sortTasks([...activeTasks(), ...done]);
+  if (searching()) return sortTasks([...activeTasks(), ...doneTasks()]);
   return activeTasks();
 }
 
-/* -------------------------------------------------------------- rendering */
+const selectedTask = () => state.tasks.find((t) => t.id === state.selectedId) || null;
+
+/* ------------------------------------------------------------- rendering */
 function render() {
-  renderNav();
-  renderHeader();
-  renderTasks();
+  renderRail();
+  renderPane();
+  renderDetail();
 }
 
-function renderNav() {
-  const today = todayISO();
+function renderRail() {
   const open = state.tasks.filter((t) => !t.done);
   const counts = {
-    inbox: open.filter((t) => (t.listId || 'inbox') === 'inbox').length,
-    today: open.filter((t) => {
-      const d = daysFromToday(t.due, today);
-      return d !== null && d <= 0;
-    }).length,
-    upcoming: open.filter((t) => {
-      const d = daysFromToday(t.due, today);
-      return d !== null && d > 0;
-    }).length,
-    completed: state.tasks.filter((t) => t.done).length,
+    myday: open.filter((t) => t.myDay).length,
+    important: open.filter((t) => t.important).length,
+    planned: open.filter((t) => t.due).length,
+    tasks: open.length,
   };
 
   dom.smartNav.innerHTML = VIEWS.map(
     (v) => `<button class="nav-item${state.view.type === v.id ? ' active' : ''}" data-view="${v.id}" type="button">
-        <span class="nav-icon">${icon(v.icon)}</span>
-        <span class="nav-label">${v.label}</span>
-        ${counts[v.id] ? `<span class="nav-count">${counts[v.id]}</span>` : ''}
-      </button>`,
+      <span class="nav-icon">${icon(v.icon)}</span>
+      <span class="nav-label">${v.label}</span>
+      ${counts[v.id] ? `<span class="nav-count">${counts[v.id]}</span>` : ''}
+    </button>`,
   ).join('');
 
   const lists = [...state.lists].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
@@ -269,100 +296,168 @@ function renderNav() {
       .map((l) => {
         const n = open.filter((t) => t.listId === l.id).length;
         const active = state.view.type === 'list' && state.view.id === l.id;
-        return `<div class="nav-row">
-        <button class="nav-item${active ? ' active' : ''}" data-list="${l.id}" type="button">
-          <span class="nav-icon">${icon('list')}</span>
-          <span class="nav-label">${escapeHtml(l.name)}</span>
-          ${n ? `<span class="nav-count">${n}</span>` : ''}
-        </button>
-        <button class="mini-btn nav-edit" data-edit-list="${l.id}" type="button" title="Rename or delete list" aria-label="Edit list ${escapeHtml(l.name)}">✎</button>
-      </div>`;
+        return `<button class="nav-item${active ? ' active' : ''}" data-list="${l.id}" type="button">
+        <span class="nav-icon" style="color:${listColor(l.id)}">${icon('list')}</span>
+        <span class="nav-label">${escapeHtml(l.name)}</span>
+        ${n ? `<span class="nav-count">${n}</span>` : ''}
+        <span class="nav-edit" data-edit-list="${l.id}" role="button" tabindex="0" aria-label="Edit list ${escapeHtml(l.name)}">⋯</span>
+      </button>`;
       })
-      .join('') || '<div class="nav-empty">No lists yet</div>';
+      .join('') || '<div class="nav-empty" style="padding:6px 10px;font-size:12.5px;color:var(--muted-2)">No lists yet</div>';
 }
 
-function viewTitleText() {
+function viewTitle() {
   if (state.view.type === 'list') return listName(state.view.id);
   const found = VIEWS.find((v) => v.id === state.view.type);
   return found ? found.label : 'Tasks';
 }
 
-function renderHeader() {
-  const total = mainTasks().length;
-  const done = state.view.type === 'completed' || searching() ? [] : doneTasks();
-  dom.viewTitle.textContent = viewTitleText();
-  dom.viewCount.textContent = total ? `${total} task${total === 1 ? '' : 's'}` : '';
+function renderPane() {
+  const main = mainTasks();
+  const done = searching() ? [] : doneTasks();
+
+  dom.viewTitle.textContent = viewTitle();
   dom.sort.value = state.sort;
-  dom.completedLabel.textContent = `Completed${done.length ? ` (${done.length})` : ''}`;
+  dom.completedLabel.textContent = `Completed ${done.length ? `(${done.length})` : ''}`.trim();
   dom.completedWrap.hidden = done.length === 0;
-  dom.clearCompletedBtn.hidden = !(state.view.type === 'completed' && total > 0);
-  const open = state.tasks.filter((t) => !t.done).length;
-  document.title = open ? `(${open}) To-Do` : 'To-Do — lists, due dates, labels';
-}
-
-function taskRow(task) {
-  const due = formatDue(task.due);
-  const chips = [];
-  if (due) chips.push(`<span class="chip due ${due.cls}">${escapeHtml(due.text)}</span>`);
-  if (Number(task.priority) < 4) chips.push(`<span class="chip prio p${Number(task.priority)}">P${Number(task.priority)}</span>`);
-  (task.labels || []).forEach((l) => chips.push(`<span class="chip label">#${escapeHtml(l)}</span>`));
-  if (state.view.type !== 'list' && task.listId && task.listId !== 'inbox') {
-    chips.push(`<span class="chip">${escapeHtml(listName(task.listId))}</span>`);
-  }
-  const draggable = state.sort === 'manual' && state.view.type !== 'completed' && !state.search;
-  return `<article class="task${task.done ? ' done' : ''}" data-id="${task.id}" draggable="${draggable}">
-      <button class="task-check" data-act="toggle" type="button" aria-label="${task.done ? 'Mark as not done' : 'Mark as done'}" aria-pressed="${task.done}">✓</button>
-      <div class="task-body" data-act="edit" role="button" tabindex="0">
-        <div class="task-title">${escapeHtml(task.title)}</div>
-        ${task.notes ? `<div class="task-notes">${escapeHtml(task.notes)}</div>` : ''}
-        ${chips.length ? `<div class="task-meta">${chips.join('')}</div>` : ''}
-      </div>
-      <div class="task-actions">
-        <button class="mini-btn" data-act="edit" type="button" title="Edit task" aria-label="Edit task">✎</button>
-        <button class="mini-btn del" data-act="delete" type="button" title="Delete task" aria-label="Delete task">✕</button>
-      </div>
-    </article>`;
-}
-
-function renderTasks() {
-  const list = mainTasks();
-  const done = state.view.type === 'completed' || searching() ? [] : doneTasks();
-
-  dom.taskList.innerHTML = list.map(taskRow).join('');
   dom.completedList.innerHTML = state.showCompleted ? done.map(taskRow).join('') : '';
   dom.completedToggle.setAttribute('aria-expanded', String(state.showCompleted));
 
-  const isEmpty = list.length === 0 && done.length === 0;
+  dom.taskList.innerHTML = main.map(taskRow).join('');
+
+  const isEmpty = main.length === 0 && done.length === 0;
   dom.empty.hidden = !isEmpty;
   if (isEmpty) {
-    if (state.loading) {
-      dom.emptyTitle.textContent = 'Loading your tasks…';
-      dom.emptyText.textContent = 'Connecting to Firebase.';
-    } else if (state.search) {
-      dom.emptyTitle.textContent = 'No matches';
-      dom.emptyText.textContent = `Nothing found for “${state.search}”.`;
-    } else if (state.view.type === 'completed') {
-      dom.emptyTitle.textContent = 'Nothing completed yet';
-      dom.emptyText.textContent = 'Tasks you tick off show up here.';
-    } else if (state.view.type === 'today') {
-      dom.emptyTitle.textContent = 'Nothing due today';
-      dom.emptyText.textContent = 'Add a task above, or enjoy the clear day.';
-    } else {
-      dom.emptyTitle.textContent = 'No tasks here';
-      dom.emptyText.textContent = 'Add your first task above — type “tomorrow p1 #work” to set a due date and priority.';
+    dom.emptyTitle.textContent = state.loading ? 'Loading your tasks…' : state.search ? 'No matches' : 'Nothing here yet';
+    dom.emptyText.textContent = state.loading
+      ? 'Connecting to your account.'
+      : state.search
+        ? `Nothing found for “${state.search}”.`
+        : 'Add a task below to get started.';
+  }
+
+  const openCount = state.tasks.filter((t) => !t.done).length;
+  document.title = openCount ? `(${openCount}) To-Do` : 'To-Do';
+}
+
+function taskRow(task) {
+  const overdue = isOverdue(task);
+  const due = task.due ? `<div class="task-meta${overdue ? ' overdue' : ''}">${icon('calendar', 13)}<span>${escapeHtml(dueText(task.due))}</span></div>` : '';
+  const steps = (task.subtasks || []).length;
+  const stepsDone = (task.subtasks || []).filter((s) => s.done).length;
+  const stepsLine = steps ? `<div class="task-steps">${stepsDone} of ${steps} steps</div>` : '';
+  return `<div class="task${task.done ? ' done' : ''}${task.id === state.selectedId ? ' selected' : ''}" data-id="${task.id}" role="listitem" draggable="${state.sort === 'manual' && !state.search}">
+    <button class="task-check" data-act="toggle" type="button" aria-label="${task.done ? 'Mark as not done' : 'Mark as done'}" aria-pressed="${task.done}">${icon('check', 12)}</button>
+    <div class="task-body" data-act="select" role="button" tabindex="0">
+      <div class="task-title">${escapeHtml(task.title)}</div>
+      ${due}${stepsLine}
+    </div>
+    <button class="icon-btn star-btn${task.important ? ' on' : ''}" data-act="star" type="button" aria-label="Mark important" aria-pressed="${Boolean(task.important)}">${icon(task.important ? 'starFill' : 'star', 16)}</button>
+  </div>`;
+}
+
+function renderDetail() {
+  const task = selectedTask();
+  const open = Boolean(task);
+  dom.app.classList.toggle('detail-open', open);
+  dom.detail.hidden = !open;
+  if (!task) return;
+
+  if (document.activeElement !== dom.dTitle) dom.dTitle.value = task.title;
+  dom.dTitle.classList.toggle('done', Boolean(task.done));
+  dom.dCheck.classList.toggle('done', Boolean(task.done));
+  dom.dCheck.setAttribute('aria-pressed', String(Boolean(task.done)));
+
+  dom.dStar.classList.toggle('on', Boolean(task.important));
+  dom.dStar.innerHTML = icon(task.important ? 'starFill' : 'star', 17);
+  dom.dStar.setAttribute('aria-pressed', String(Boolean(task.important)));
+
+  dom.dMyDayLabel.textContent = task.myDay ? 'Added to My Day' : 'Add to My Day';
+  dom.dMyDay.classList.toggle('due-set', Boolean(task.myDay));
+
+  dom.dDue.value = task.due || '';
+  dom.dDueLabel.textContent = task.due ? `Due ${dueText(task.due)}` : 'Add due date';
+  dom.dDueRow.classList.toggle('due-set', Boolean(task.due));
+  dom.dDueRow.classList.toggle('overdue', isOverdue(task));
+  dom.dDueClear.hidden = !task.due;
+
+  dom.dRepeat.value = task.repeat || 'none';
+  if (document.activeElement !== dom.dNotes) dom.dNotes.value = task.notes || '';
+
+  const created = task.createdAt ? new Date(task.createdAt) : null;
+  if (created && !Number.isNaN(created.getTime())) {
+    const weekday = created.toLocaleDateString('en-GB', { weekday: 'short' });
+    const dayMonth = created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    dom.dCreated.textContent = `Created on ${weekday}, ${dayMonth}`;
+  } else {
+    dom.dCreated.textContent = '';
+  }
+
+  renderSteps(task);
+}
+
+function renderSteps(task) {
+  const steps = task.subtasks || [];
+  dom.stepList.innerHTML = steps
+    .map(
+      (s, i) => `<div class="step${s.done ? ' done' : ''}" data-step="${s.id}">
+      <button class="task-check" data-step-act="toggle" type="button" aria-label="Toggle step">${icon('check', 10)}</button>
+      <input class="step-input" value="${escapeHtml(s.title)}" data-step-act="rename" data-index="${i}" aria-label="Step">
+      <button class="icon-btn tiny step-del" data-step-act="delete" type="button" aria-label="Delete step">${icon('x', 13)}</button>
+    </div>`,
+    )
+    .join('');
+}
+
+/* --------------------------------------------------------------- writes */
+async function updateTask(id, patch) {
+  if (!store) return;
+  await run(() => store.updateTask(id, patch), 'Could not save the task');
+}
+
+function repeatNextDue(iso, repeat) {
+  if (!iso) return null;
+  if (repeat === 'daily') return addDaysISO(iso, 1);
+  if (repeat === 'weekly') return addDaysISO(iso, 7);
+  if (repeat === 'monthly') {
+    const d = fromISO(iso);
+    d.setMonth(d.getMonth() + 1);
+    return toISO(d);
+  }
+  return null;
+}
+
+async function toggleTask(task) {
+  if (!store) return;
+  const done = !task.done;
+  await updateTask(task.id, { done, doneAt: done ? new Date().toISOString() : null });
+
+  if (done && task.repeat && task.repeat !== 'none') {
+    const nextDue = repeatNextDue(task.due, task.repeat);
+    if (nextDue) {
+      await run(
+        () =>
+          store.addTask({
+            title: task.title,
+            notes: task.notes || '',
+            listId: task.listId,
+            due: nextDue,
+            important: task.important,
+            myDay: false,
+            repeat: task.repeat,
+            labels: task.labels || [],
+            subtasks: (task.subtasks || []).map((s) => ({ ...s, done: false, id: Math.random().toString(36).slice(2, 9) })),
+            order: nextOrder(),
+          }),
+        'Could not repeat the task',
+      );
+      showToast(`Repeated for ${dueText(nextDue)}`);
     }
   }
 }
 
-/* ------------------------------------------------------------ task write */
-async function toggleTask(task) {
-  await run(
-    () => store.updateTask(task.id, { done: !task.done, doneAt: task.done ? null : new Date().toISOString() }),
-    'Could not update the task',
-  );
-}
-
 async function deleteTask(task) {
+  if (!store) return;
   const snapshot = { ...task };
   try {
     await store.removeTask(task.id);
@@ -371,6 +466,8 @@ async function deleteTask(task) {
     showToast(`Could not delete the task: ${err.message || err}`, { type: 'error' });
     return;
   }
+  if (state.selectedId === task.id) state.selectedId = null;
+  render();
   showToast(`Deleted “${short(snapshot.title)}”`, {
     actionLabel: 'Undo',
     duration: 5000,
@@ -379,10 +476,10 @@ async function deleteTask(task) {
 }
 
 async function clearCompleted() {
+  if (!store) return;
   const targets = doneTasks();
   if (!targets.length) return;
-  const ok = window.confirm(`Delete ${targets.length} completed task${targets.length === 1 ? '' : 's'}? This cannot be undone.`);
-  if (!ok) return;
+  if (!window.confirm(`Delete ${targets.length} completed task${targets.length === 1 ? '' : 's'}? This cannot be undone.`)) return;
   try {
     await Promise.all(targets.map((t) => store.removeTask(t.id)));
   } catch (err) {
@@ -393,90 +490,75 @@ async function clearCompleted() {
   showToast(`Cleared ${targets.length} completed task${targets.length === 1 ? '' : 's'}`);
 }
 
-/* --------------------------------------------------------------- editor */
-function openEditor(taskId = null) {
-  state.editingId = taskId;
-  const task = taskId ? state.tasks.find((t) => t.id === taskId) : null;
-  dom.taskDialogTitle.textContent = task ? 'Edit task' : 'New task';
-  dom.fTitle.value = task ? task.title : '';
-  dom.fNotes.value = task ? task.notes || '' : '';
-  dom.fDue.value = task ? task.due || '' : state.view.type === 'today' ? todayISO() : '';
-  dom.fPriority.value = String(task ? Number(task.priority) || 4 : 4);
-  dom.fLabels.value = task ? (task.labels || []).join(', ') : '';
-  dom.deleteTaskBtn.hidden = !task;
-
-  const options = [{ id: 'inbox', name: 'Inbox' }, ...state.lists].map(
-    (l) => `<option value="${l.id}">${escapeHtml(l.name)}</option>`,
-  );
-  dom.fList.innerHTML = options.join('');
-  dom.fList.value = task ? task.listId || 'inbox' : defaultListId();
-
-  dom.taskDialog.showModal();
-  dom.fTitle.focus();
-  dom.fTitle.select();
-}
-
-async function saveTask() {
-  const title = dom.fTitle.value.trim();
-  if (!title || !store) {
-    dom.fTitle.focus();
-    return;
-  }
-  const labels = dom.fLabels.value
-    .split(',')
-    .map((l) => l.trim().replace(/^#/, '').toLowerCase())
-    .filter(Boolean);
-  const payload = {
-    title,
-    notes: dom.fNotes.value.trim(),
-    listId: dom.fList.value || 'inbox',
-    due: dom.fDue.value || null,
-    priority: Number(dom.fPriority.value) || 4,
-    labels,
-  };
-  const editingId = state.editingId;
-  dom.taskDialog.close();
-  if (editingId) {
-    await run(() => store.updateTask(editingId, payload), 'Could not save the task');
-  } else {
-    await run(() => store.addTask({ ...payload, order: nextOrder() }), 'Could not add the task');
-    showToast('Task added');
-  }
-}
-
-/* ----------------------------------------------------------- quick add */
-function quickAdd() {
+function addTaskFromInput() {
   const raw = dom.quickInput.value.trim();
   if (!raw || !store) return;
   const parsed = parseQuickAdd(raw);
   let due = parsed.due;
-  if (!due && state.view.type === 'today') due = todayISO();
-  if (!due && state.view.type === 'upcoming') {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
+  if (!due && state.view.type === 'planned') due = todayISO();
+  if (!due && state.view.type === 'myday') due = todayISO();
+  const listId = state.view.type === 'list' ? state.view.id : 'inbox';
+
   dom.quickInput.value = '';
-  dom.parseHint.textContent = '';
   run(
     () =>
       store.addTask({
         title: parsed.title,
         due,
-        priority: parsed.priority,
         labels: parsed.labels,
-        listId: defaultListId(),
+        important: state.view.type === 'important' ? true : parsed.priority <= 2,
+        myDay: state.view.type === 'myday',
+        listId,
         order: nextOrder(),
       }),
     'Could not add the task',
   );
+  dom.quickInput.focus();
 }
 
-/* ------------------------------------------------------------ list edit */
-function openListEditor(listId = null) {
+/* ---------------------------------------------------------------- steps */
+async function addStep(task) {
+  if (!task) return;
+  const step = { id: Math.random().toString(36).slice(2, 9), title: '', done: false };
+  await updateTask(task.id, { subtasks: [...(task.subtasks || []), step] });
+  const input = dom.stepList.querySelector(`.step[data-step="${step.id}"] .step-input`);
+  if (input) input.focus();
+}
+
+async function onStepAction(event) {
+  const task = selectedTask();
+  if (!task) return;
+  const el = event.target.closest('[data-step-act]');
+  if (!el) return;
+  const row = el.closest('.step');
+  const stepId = row.dataset.step;
+  const steps = (task.subtasks || []).map((s) => ({ ...s }));
+  const index = steps.findIndex((s) => s.id === stepId);
+  if (index < 0) return;
+
+  if (el.dataset.stepAct === 'toggle') {
+    steps[index].done = !steps[index].done;
+    await updateTask(task.id, { subtasks: steps });
+  } else if (el.dataset.stepAct === 'delete') {
+    steps.splice(index, 1);
+    await updateTask(task.id, { subtasks: steps });
+  }
+}
+
+const saveStepTitle = debounce(async (taskId, index, value) => {
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) return;
+  const steps = (task.subtasks || []).map((s) => ({ ...s }));
+  if (!steps[index]) return;
+  steps[index].title = value;
+  await updateTask(taskId, { subtasks: steps });
+}, 400);
+
+/* ---------------------------------------------------------------- lists */
+function openListDialog(listId = null) {
   state.editingListId = listId;
   const list = listId ? state.lists.find((l) => l.id === listId) : null;
-  dom.listDialogTitle.textContent = list ? 'Edit list' : 'New list';
+  dom.listDialogTitle.textContent = list ? 'Rename list' : 'New list';
   dom.listName.value = list ? list.name : '';
   dom.deleteListBtn.hidden = !list;
   dom.listDialog.showModal();
@@ -486,33 +568,24 @@ function openListEditor(listId = null) {
 
 async function saveList() {
   const name = dom.listName.value.trim();
-  if (!name || !store) {
-    dom.listName.focus();
-    return;
-  }
+  if (!name || !store) return;
   const id = state.editingListId;
   dom.listDialog.close();
   if (id) {
     await run(() => store.updateList(id, { name }), 'Could not rename the list');
   } else {
     const newId = await run(() => store.addList(name), 'Could not create the list');
-    if (newId) {
-      state.view = { type: 'list', id: newId };
-      render();
-    }
+    if (newId) setView('list', newId);
   }
 }
 
 async function deleteList() {
   const id = state.editingListId;
-  if (!id) return;
-  const name = listName(id);
-  const ok = window.confirm(`Delete “${name}”? Its tasks move to Inbox.`);
-  if (!ok) return;
+  if (!id || !store) return;
+  if (!window.confirm(`Delete “${listName(id)}”? Its tasks move to Tasks.`)) return;
   dom.listDialog.close();
-  state.view = { type: 'inbox', id: null };
+  state.view = { type: 'tasks', id: null };
   await run(() => store.removeList(id), 'Could not delete the list');
-  showToast('List deleted');
 }
 
 /* --------------------------------------------------------------- backup */
@@ -530,17 +603,15 @@ function exportJson() {
 
 async function importJson(file) {
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
+    const data = JSON.parse(await file.text());
     if (!data || !Array.isArray(data.tasks)) throw new Error('This file has no "tasks" array.');
-    const ok = window.confirm(`Replace all current tasks with ${data.tasks.length} task(s) from this file?`);
-    if (!ok) return;
+    if (!window.confirm(`Replace all current tasks with ${data.tasks.length} task(s) from this file?`)) return;
     await store.replaceAll({ tasks: data.tasks, lists: Array.isArray(data.lists) ? data.lists : [] });
     dom.dataDialog.close();
     showToast('Backup restored');
   } catch (err) {
     console.error(err);
-    showToast(`Import failed: ${err.message}`, 'error');
+    showToast(`Import failed: ${err.message}`, { type: 'error' });
   }
 }
 
@@ -549,7 +620,7 @@ function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.dataset.theme = theme;
   const next = theme === 'dark' ? 'light' : 'dark';
-  dom.themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
+  dom.themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 17);
   dom.themeBtn.setAttribute('aria-label', `Switch to ${next} theme`);
   dom.themeBtn.title = `Switch to ${next} theme`;
   try {
@@ -559,251 +630,30 @@ function applyTheme(theme) {
   }
 }
 
-/* ------------------------------------------------------------- nav/help */
-function setView(type, id = null) {
-  state.view = { type, id };
-  state.showCompleted = false;
-  closeNav();
-  render();
-}
-
-function openNav() {
-  document.body.classList.add('nav-open');
-  dom.scrim.hidden = false;
-}
-
-function closeNav() {
-  document.body.classList.remove('nav-open');
-  dom.scrim.hidden = true;
-}
-
-/* --------------------------------------------------------------- events */
-function bindEvents() {
-  dom.smartNav.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-view]');
-    if (btn) setView(btn.dataset.view);
-  });
-
-  dom.listNav.addEventListener('click', (e) => {
-    const edit = e.target.closest('[data-edit-list]');
-    if (edit) {
-      openListEditor(edit.dataset.editList);
-      return;
-    }
-    const btn = e.target.closest('[data-list]');
-    if (btn) setView('list', btn.dataset.list);
-  });
-
-  $('#newTaskBtn').addEventListener('click', () => openEditor(null));
-  $('#addListBtn').addEventListener('click', () => openListEditor(null));
-  $('#menuBtn').addEventListener('click', openNav);
-  $('#closeSidebar').addEventListener('click', closeNav);
-  dom.scrim.addEventListener('click', closeNav);
-
-  dom.themeBtn.addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
-  dom.clearCompletedBtn.addEventListener('click', clearCompleted);
-
-  // account menu
-  dom.accountBtn.addEventListener('click', (event) => {
-    event.stopPropagation();
-    toggleAccountMenu();
-  });
-  document.addEventListener('click', (event) => {
-    if (!event.target.closest('.account')) closeAccountMenu();
-  });
-  dom.changePwBtn.addEventListener('click', openPasswordDialog);
-  dom.backupBtn.addEventListener('click', () => {
-    closeAccountMenu();
-    dom.dataDialog.showModal();
-  });
-  dom.signOutBtn.addEventListener('click', async () => {
-    closeAccountMenu();
-    if (!authApi) return;
-    await run(() => authApi.signOut(), 'Could not sign out');
-  });
-  $('#brandLink').addEventListener('click', (event) => {
-    event.preventDefault();
-    setView('inbox');
-  });
-
-  // sign in / create account
-  dom.authForm.addEventListener('submit', handleAuthSubmit);
-  dom.authToggle.addEventListener('click', () => setAuthMode(authMode === 'signup' ? 'signin' : 'signup'));
-  dom.forgotBtn.addEventListener('click', () => {
-    setAuthMode('signin');
-    openPasswordDialog();
-  });
-
-  // change password
-  dom.pwForm.addEventListener('submit', savePassword);
-  $('#pwCancelBtn').addEventListener('click', () => dom.pwDialog.close());
-
-  // backup / restore
-  $('#closeDataBtn').addEventListener('click', () => dom.dataDialog.close());
-  $('#exportBtn').addEventListener('click', exportJson);
-  $('#importBtn').addEventListener('click', () => dom.importFile.click());
-  dom.importFile.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (file) importJson(file);
-  });
-  dom.clearAllBtn.addEventListener('click', async () => {
-    if (!store) return;
-    if (!window.confirm('Delete all tasks? Lists and settings stay. This cannot be undone.')) return;
-    dom.dataDialog.close();
-    await run(() => store.clearAll(), 'Could not delete the tasks');
-    showToast('All tasks deleted');
-  });
-
-  dom.search.addEventListener('input', (e) => {
-    state.search = e.target.value;
-    render();
-  });
-
-  dom.sort.addEventListener('change', (e) => {
-    state.sort = e.target.value;
-    render();
-  });
-
-  dom.quickForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    quickAdd();
-  });
-
-  dom.quickInput.addEventListener('input', (e) => {
-    const raw = e.target.value.trim();
-    if (!raw) {
-      dom.parseHint.textContent = '';
-      return;
-    }
-    const parsed = parseQuickAdd(raw);
-    const summary = describeParse(parsed);
-    dom.parseHint.textContent = summary ? `${summary} → “${parsed.title}”` : '';
-  });
-
-  dom.completedToggle.addEventListener('click', () => {
-    state.showCompleted = !state.showCompleted;
-    renderTasks();
-  });
-
-  dom.taskList.addEventListener('click', onTaskClick);
-  dom.completedList.addEventListener('click', onTaskClick);
-  dom.taskList.addEventListener('keydown', onTaskKey);
-  dom.completedList.addEventListener('keydown', onTaskKey);
-
-  dom.taskForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    saveTask();
-  });
-  $('#cancelTaskBtn').addEventListener('click', () => dom.taskDialog.close());
-  dom.deleteTaskBtn.addEventListener('click', async () => {
-    const id = state.editingId;
-    dom.taskDialog.close();
-    const task = state.tasks.find((t) => t.id === id);
-    if (task) await deleteTask(task);
-  });
-
-  dom.listForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    saveList();
-  });
-  $('#cancelListBtn').addEventListener('click', () => dom.listDialog.close());
-  dom.deleteListBtn.addEventListener('click', deleteList);
-
-  bindDragAndDrop();
-
-  document.addEventListener('keydown', (e) => {
-    const tag = (e.target.tagName || '').toLowerCase();
-    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
-    if (e.key === 'Escape' && !typing) closeNav();
-    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'n' || e.key === 'N') {
-      e.preventDefault();
-      dom.quickInput.focus();
-    } else if (e.key === '/') {
-      e.preventDefault();
-      dom.search.focus();
-    }
-  });
-}
-
-function onTaskClick(e) {
-  const actionEl = e.target.closest('[data-act]');
-  const row = e.target.closest('.task');
-  if (!actionEl || !row) return;
-  const task = state.tasks.find((t) => t.id === row.dataset.id);
-  if (!task) return;
-  const act = actionEl.dataset.act;
-  if (act === 'toggle') toggleTask(task);
-  else if (act === 'delete') deleteTask(task);
-  else if (act === 'edit') openEditor(task.id);
-}
-
-function onTaskKey(e) {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  const body = e.target.closest('.task-body');
-  if (!body) return;
-  e.preventDefault();
-  const row = body.closest('.task');
-  if (row) openEditor(row.dataset.id);
-}
-
-/* ------------------------------------------------------- drag to reorder */
-function bindDragAndDrop() {
-  let dragId = null;
-
-  dom.taskList.addEventListener('dragstart', (e) => {
-    const row = e.target.closest('.task');
-    if (!row || row.getAttribute('draggable') !== 'true') return;
-    dragId = row.dataset.id;
-    row.classList.add('dragging');
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', dragId);
-    }
-  });
-
-  dom.taskList.addEventListener('dragover', (e) => {
-    if (!dragId) return;
-    e.preventDefault();
-    const dragging = dom.taskList.querySelector('.dragging');
-    const over = e.target.closest('.task');
-    if (!dragging || !over || over === dragging) return;
-    const rect = over.getBoundingClientRect();
-    const after = e.clientY > rect.top + rect.height / 2;
-    over.parentNode.insertBefore(dragging, after ? over.nextSibling : over);
-  });
-
-  dom.taskList.addEventListener('dragend', async () => {
-    const dragging = dom.taskList.querySelector('.dragging');
-    if (dragging) dragging.classList.remove('dragging');
-    if (!dragId) return;
-    dragId = null;
-    const ids = [...dom.taskList.querySelectorAll('.task')].map((n) => n.dataset.id);
-    if (!ids.length || !store) return;
-    await run(() => store.reorder(ids), 'Could not save the new order');
-  });
-}
-
-/* ------------------------------------------------------------- account UI */
+/* -------------------------------------------------------------- account */
 function setAccountUI(user) {
   const label = user ? user.displayName || user.email || 'Account' : 'This device';
   dom.accountName.textContent = label;
-  dom.accountSub.textContent = user ? user.email || '' : 'Tasks are saved on this device';
+  dom.accountSub.textContent = user ? user.email || '' : 'Tasks are saved here';
+  dom.menuName.textContent = label;
+  dom.menuSub.textContent = user ? user.email || '' : 'Tasks are saved on this device';
   dom.accountBtn.textContent = (String(label).trim()[0] || 'T').toUpperCase();
   dom.accountBtn.title = label;
   dom.changePwBtn.hidden = !user;
   dom.signOutBtn.hidden = !user;
 }
 
-function toggleAccountMenu(force) {
-  const open = typeof force === 'boolean' ? force : dom.accountMenu.hidden;
-  dom.accountMenu.hidden = !open;
-  dom.accountBtn.setAttribute('aria-expanded', String(open));
+function openAccountMenu() {
+  const rect = dom.accountBtn.getBoundingClientRect();
+  dom.accountMenu.hidden = false;
+  dom.accountMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 244))}px`;
+  dom.accountMenu.style.top = `${rect.bottom + 6}px`;
+  dom.accountBtn.setAttribute('aria-expanded', 'true');
 }
 
 function closeAccountMenu() {
-  if (!dom.accountMenu.hidden) toggleAccountMenu(false);
+  dom.accountMenu.hidden = true;
+  dom.accountBtn.setAttribute('aria-expanded', 'false');
 }
 
 /* ----------------------------------------------------------- sign in flow */
@@ -837,12 +687,12 @@ function showAuthError(message) {
 function showAuthScreen() {
   setAuthMode('signin');
   dom.authScreen.hidden = false;
-  dom.appShell.setAttribute('aria-hidden', 'true');
+  dom.app.setAttribute('aria-hidden', 'true');
 }
 
 function hideAuthScreen() {
   dom.authScreen.hidden = true;
-  dom.appShell.removeAttribute('aria-hidden');
+  dom.app.removeAttribute('aria-hidden');
   showAuthError('');
 }
 
@@ -899,8 +749,6 @@ async function savePassword(event) {
   const email = dom.pwEmail.value.trim();
   const current = dom.pwCurrent.value;
   const next = dom.pwNew.value;
-
-  // Field checks first, so the form explains itself even before the service answers.
   if (!email) return fail('Enter the account email.');
   if (!current) return fail('Enter your current password.');
   if (next.length < 6) return fail('Use at least 6 characters for the new password.');
@@ -931,6 +779,7 @@ function subscribeToStore() {
     state.tasks = snap.tasks;
     state.lists = snap.lists;
     state.loading = Boolean(snap.loading);
+    if (state.selectedId && !state.tasks.some((t) => t.id === state.selectedId)) state.selectedId = null;
     render();
     if (state.pendingSeed && !snap.loading) {
       state.pendingSeed = false;
@@ -950,9 +799,10 @@ function teardownStore() {
   store = null;
   state.tasks = [];
   state.lists = [];
+  state.selectedId = null;
   state.loading = false;
   state.pendingSeed = false;
-  state.view = { type: 'inbox', id: null };
+  state.view = { type: 'tasks', id: null };
   render();
 }
 
@@ -960,27 +810,305 @@ function teardownStore() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (location.protocol !== 'https:' && !local) return; // SW needs a secure context
+  if (location.protocol !== 'https:' && !local) return;
   window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('sw.js')
-      .catch((err) => console.warn('Offline support not registered:', err));
+    navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline support not registered:', err));
+  });
+}
+
+/* ------------------------------------------------------------- navigation */
+function setView(type, id = null) {
+  state.view = { type, id };
+  state.showCompleted = false;
+  state.search = '';
+  dom.search.value = '';
+  closeRail();
+  render();
+}
+
+function openRail() {
+  document.body.classList.add('rail-open');
+  if (dom.scrim) dom.scrim.hidden = false;
+}
+
+function closeRail() {
+  document.body.classList.remove('rail-open');
+  if (dom.scrim) dom.scrim.hidden = true;
+}
+
+function selectTask(id) {
+  state.selectedId = id;
+  render();
+}
+
+/* ----------------------------------------------------------------- events */
+function bindEvents() {
+  dom.smartNav.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-view]');
+    if (btn) setView(btn.dataset.view);
+  });
+
+  dom.listNav.addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-edit-list]');
+    if (edit) {
+      event.stopPropagation();
+      openListDialog(edit.dataset.editList);
+      return;
+    }
+    const btn = event.target.closest('[data-list]');
+    if (btn) setView('list', btn.dataset.list);
+  });
+
+  dom.listsToggle.addEventListener('click', () => {
+    state.listsOpen = !state.listsOpen;
+    dom.listsToggle.setAttribute('aria-expanded', String(state.listsOpen));
+  });
+
+  $('#newListBtn').addEventListener('click', () => openListDialog(null));
+  $('#menuBtn').addEventListener('click', openRail);
+  if (dom.scrim) dom.scrim.addEventListener('click', closeRail);
+
+  dom.themeBtn.addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+  dom.themeMenuBtn.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    closeAccountMenu();
+  });
+
+  dom.accountBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (dom.accountMenu.hidden) openAccountMenu();
+    else closeAccountMenu();
+  });
+  dom.accountMore.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (dom.accountMenu.hidden) openAccountMenu();
+    else closeAccountMenu();
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('#accountMenu') && !event.target.closest('#accountBtn') && !event.target.closest('#accountMore')) {
+      closeAccountMenu();
+    }
+  });
+
+  dom.changePwBtn.addEventListener('click', openPasswordDialog);
+  dom.backupBtn.addEventListener('click', () => {
+    closeAccountMenu();
+    dom.dataDialog.showModal();
+  });
+  dom.signOutBtn.addEventListener('click', async () => {
+    closeAccountMenu();
+    if (!authApi) return;
+    await run(() => authApi.signOut(), 'Could not sign out');
+  });
+
+  dom.authForm.addEventListener('submit', handleAuthSubmit);
+  dom.authToggle.addEventListener('click', () => setAuthMode(authMode === 'signup' ? 'signin' : 'signup'));
+  dom.forgotBtn.addEventListener('click', () => {
+    setAuthMode('signin');
+    openPasswordDialog();
+  });
+  dom.pwForm.addEventListener('submit', savePassword);
+  $('#pwCancelBtn').addEventListener('click', () => dom.pwDialog.close());
+
+  dom.listForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveList();
+  });
+  $('#cancelListBtn').addEventListener('click', () => dom.listDialog.close());
+  dom.deleteListBtn.addEventListener('click', deleteList);
+
+  $('#closeDataBtn').addEventListener('click', () => dom.dataDialog.close());
+  $('#exportBtn').addEventListener('click', exportJson);
+  $('#importBtn').addEventListener('click', () => dom.importFile.click());
+  dom.importFile.addEventListener('change', (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (file) importJson(file);
+  });
+  dom.clearAllBtn.addEventListener('click', async () => {
+    if (!store) return;
+    if (!window.confirm('Delete all tasks? Lists and settings stay. This cannot be undone.')) return;
+    dom.dataDialog.close();
+    state.selectedId = null;
+    await run(() => store.clearAll(), 'Could not delete the tasks');
+    showToast('All tasks deleted');
+  });
+
+  dom.search.addEventListener('input', (event) => {
+    state.search = event.target.value;
+    render();
+  });
+
+  dom.sort.addEventListener('change', (event) => {
+    state.sort = event.target.value;
+    render();
+  });
+
+  dom.quickForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    addTaskFromInput();
+  });
+
+  dom.completedToggle.addEventListener('click', () => {
+    state.showCompleted = !state.showCompleted;
+    renderPane();
+  });
+  dom.clearCompletedBtn.addEventListener('click', clearCompleted);
+
+  dom.taskList.addEventListener('click', onTaskClick);
+  dom.completedList.addEventListener('click', onTaskClick);
+  dom.taskList.addEventListener('keydown', onTaskKey);
+
+  // detail pane
+  dom.dClose.addEventListener('click', () => selectTask(null));
+  dom.dCheck.addEventListener('click', () => {
+    const task = selectedTask();
+    if (task) toggleTask(task);
+  });
+  dom.dStar.addEventListener('click', () => {
+    const task = selectedTask();
+    if (task) updateTask(task.id, { important: !task.important });
+  });
+  dom.dMyDay.addEventListener('click', () => {
+    const task = selectedTask();
+    if (task) updateTask(task.id, { myDay: !task.myDay });
+  });
+  dom.dDue.addEventListener('change', () => {
+    const task = selectedTask();
+    if (task) updateTask(task.id, { due: dom.dDue.value || null });
+  });
+  dom.dDueClear.addEventListener('click', () => {
+    const task = selectedTask();
+    if (task) updateTask(task.id, { due: null });
+  });
+  dom.dRepeat.addEventListener('change', () => {
+    const task = selectedTask();
+    if (task) updateTask(task.id, { repeat: dom.dRepeat.value });
+  });
+  dom.dDelete.addEventListener('click', () => {
+    const task = selectedTask();
+    if (task) deleteTask(task);
+  });
+  dom.addStepBtn.addEventListener('click', () => addStep(selectedTask()));
+  dom.stepList.addEventListener('click', onStepAction);
+  dom.stepList.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-step-act="rename"]');
+    const task = selectedTask();
+    if (!input || !task) return;
+    saveStepTitle(task.id, Number(input.dataset.index), input.value);
+  });
+
+  dom.dTitle.addEventListener(
+    'input',
+    debounce(() => {
+      const task = selectedTask();
+      const value = dom.dTitle.value.trim();
+      if (task && value && value !== task.title) updateTask(task.id, { title: value });
+    }, 400),
+  );
+  dom.dNotes.addEventListener(
+    'input',
+    debounce(() => {
+      const task = selectedTask();
+      if (task) updateTask(task.id, { notes: dom.dNotes.value });
+    }, 500),
+  );
+
+  bindDragAndDrop();
+
+  document.addEventListener('keydown', (event) => {
+    const tag = (event.target.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable;
+    if (event.key === 'Escape') {
+      if (!typing) {
+        closeRail();
+        closeAccountMenu();
+        if (state.selectedId) selectTask(null);
+      }
+      return;
+    }
+    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      dom.search.focus();
+    } else if (event.key === 'n' || event.key === 'N') {
+      event.preventDefault();
+      dom.quickInput.focus();
+    }
+  });
+}
+
+function onTaskClick(event) {
+  const actionEl = event.target.closest('[data-act]');
+  const row = event.target.closest('.task');
+  if (!actionEl || !row) return;
+  const task = state.tasks.find((t) => t.id === row.dataset.id);
+  if (!task) return;
+  const act = actionEl.dataset.act;
+  if (act === 'toggle') toggleTask(task);
+  else if (act === 'star') updateTask(task.id, { important: !task.important });
+  else if (act === 'select') selectTask(task.id);
+}
+
+function onTaskKey(event) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const body = event.target.closest('.task-body');
+  if (!body) return;
+  event.preventDefault();
+  const row = body.closest('.task');
+  if (row) selectTask(row.dataset.id);
+}
+
+/* ------------------------------------------------------- drag to reorder */
+function bindDragAndDrop() {
+  let dragId = null;
+
+  dom.taskList.addEventListener('dragstart', (event) => {
+    const row = event.target.closest('.task');
+    if (!row || row.getAttribute('draggable') !== 'true') return;
+    dragId = row.dataset.id;
+    row.classList.add('dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', dragId);
+    }
+  });
+
+  dom.taskList.addEventListener('dragover', (event) => {
+    if (!dragId) return;
+    event.preventDefault();
+    const dragging = dom.taskList.querySelector('.dragging');
+    const over = event.target.closest('.task');
+    if (!dragging || !over || over === dragging) return;
+    const rect = over.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    over.parentNode.insertBefore(dragging, after ? over.nextSibling : over);
+  });
+
+  dom.taskList.addEventListener('dragend', async () => {
+    const dragging = dom.taskList.querySelector('.dragging');
+    if (dragging) dragging.classList.remove('dragging');
+    if (!dragId) return;
+    dragId = null;
+    const ids = [...dom.taskList.querySelectorAll('.task')].map((n) => n.dataset.id);
+    if (!ids.length || !store) return;
+    await run(() => store.reorder(ids), 'Could not save the new order');
   });
 }
 
 /* ------------------------------------------------------------------ init */
 function paintStaticChrome() {
-  dom.stamp.textContent = `v${APP_VERSION} · ${BUILD_STAMP}`;
   let saved = null;
   try {
     saved = localStorage.getItem('todo-app.theme');
   } catch (err) {
     console.warn('Theme could not be read', err);
   }
-  applyTheme(saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  applyTheme(saved === 'light' || saved === 'dark' ? saved : 'dark');
 }
 
 async function init() {
+  dom.scrim = $('#scrim');
   paintStaticChrome();
   bindEvents();
   render();

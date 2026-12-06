@@ -1,160 +1,196 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>To-Do — lists, due dates, labels</title>
-<meta name="description" content="A fast task manager: lists, due dates, priorities, labels, search and drag-to-reorder. Plain HTML, CSS and JavaScript with Firebase accounts.">
-<meta name="theme-color" content="#db4c3f">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23db4c3f'/%3E%3Cpath d='M9 17l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>To-Do</title>
+<meta name="description" content="A task manager: My Day, Important, Planned, lists, due dates, steps and notes.">
+<meta name="theme-color" content="#252525">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f8ff7'/%3E%3Cpath d='M9 17l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="css/styles.css?v=5">
+<link rel="stylesheet" href="css/styles.css?v=6">
 </head>
 <body>
-<div class="app">
-  <!-- ---------------------------------------------------------- navbar -->
-  <header class="navbar">
-    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-    </button>
+<div class="app" id="app">
 
-    <a class="brand" href="#" id="brandLink">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="22" height="22"><rect width="32" height="32" rx="8" fill="#db4c3f"/><path d="M9 17l4.5 4.5L23 11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="brand-name">To-Do</span>
-    </a>
-
-    <div class="nav-search">
-      <input class="search" id="search" type="search" placeholder="Search  ( / )" aria-label="Search tasks" autocomplete="off">
-    </div>
-
-    <div class="nav-right">
-      <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme" title="Switch theme"></button>
-      <div class="account">
+  <!-- ============================================================= rail -->
+  <aside class="rail" id="rail">
+    <div class="rail-scroll">
+      <div class="profile">
         <button class="avatar" id="accountBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">T</button>
-        <div class="menu" id="accountMenu" role="menu" hidden>
-          <div class="menu-head">
-            <span class="menu-name" id="accountName">This device</span>
-            <span class="menu-sub" id="accountSub">Tasks are saved here</span>
-          </div>
-          <button class="menu-item" id="changePwBtn" type="button" role="menuitem" hidden>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5 20 3M16 7l2.5 2.5M13.5 9.5 16 12"/></svg>
-            Change password
-          </button>
-          <button class="menu-item" id="backupBtn" type="button" role="menuitem">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v10M8 11l4 4 4-4M5 18h14"/></svg>
-            Backup &amp; restore
-          </button>
-          <button class="menu-item danger" id="signOutBtn" type="button" role="menuitem" hidden>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M14 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M17 8l4 4-4 4M21 12h-9"/></svg>
-            Sign out
-          </button>
+        <div class="profile-text">
+          <span class="profile-name" id="accountName">This device</span>
+          <span class="profile-sub" id="accountSub">Tasks are saved here</span>
         </div>
-      </div>
-    </div>
-  </header>
-
-  <div class="shell">
-    <!-- -------------------------------------------------------- sidebar -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-top">
-        <span class="sidebar-title">Menu</span>
-        <button class="icon-btn sidebar-close" id="closeSidebar" type="button" aria-label="Close menu">&times;</button>
+        <button class="icon-btn" id="accountMore" type="button" aria-label="Account options">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+        </button>
       </div>
 
-      <button class="btn btn-primary btn-add" id="newTaskBtn" type="button">
-        <span aria-hidden="true">+</span> Add task
-      </button>
+      <div class="search-wrap">
+        <input id="search" class="search" type="search" placeholder="Search" aria-label="Search tasks" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      </div>
 
       <nav class="nav" id="smartNav" aria-label="Views"></nav>
 
-      <div class="nav-head">
-        <span>Lists</span>
-        <button class="icon-btn small" id="addListBtn" type="button" title="New list" aria-label="New list">+</button>
+      <div class="rail-sep"></div>
+
+      <div class="group-head">
+        <button class="group-toggle" id="listsToggle" type="button" aria-expanded="true">
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+          <span>Lists</span>
+        </button>
       </div>
-      <nav class="nav" id="listNav" aria-label="Lists"></nav>
+      <nav class="nav lists" id="listNav" aria-label="Lists"></nav>
+    </div>
 
-      <div class="sidebar-foot">
-        <div class="stamp" id="stamp"></div>
-      </div>
-    </aside>
+    <div class="rail-foot">
+      <button class="rail-btn" id="newListBtn" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        New list
+      </button>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme" title="Switch theme"></button>
+    </div>
+  </aside>
 
-    <div class="scrim" id="scrim" hidden></div>
-
-    <!-- ----------------------------------------------------------- main -->
-    <main class="main">
-      <header class="page-head">
-        <div class="title-wrap">
-          <h1 id="viewTitle">Inbox</h1>
-          <span class="count" id="viewCount"></span>
-        </div>
-        <div class="head-actions">
-          <button class="btn btn-ghost btn-sm" id="clearCompletedBtn" type="button" hidden>Clear completed</button>
-          <select class="select" id="sort" aria-label="Sort tasks">
-            <option value="manual">Manual order</option>
+  <!-- ======================================================== list pane -->
+  <section class="list-pane">
+    <header class="pane-head">
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open lists">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <h1 id="viewTitle">Tasks</h1>
+      <div class="pane-tools">
+        <label class="sort-wrap" title="Sort tasks">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg>
+          <select id="sort" aria-label="Sort tasks">
+            <option value="manual">Manual</option>
             <option value="due">Due date</option>
-            <option value="priority">Priority</option>
-            <option value="created">Newest first</option>
+            <option value="important">Important</option>
+            <option value="created">Newest</option>
+            <option value="alpha">A to Z</option>
           </select>
-        </div>
-      </header>
+        </label>
+      </div>
+    </header>
 
-      <form class="quick-add" id="quickAdd" autocomplete="off">
-        <input id="quickInput" class="quick-input" type="text"
-               placeholder="Add a task…  try: Call Ravi tomorrow p1 #work"
-               aria-label="New task title">
-        <button class="btn btn-primary" type="submit">Add</button>
-      </form>
-      <div class="parse-hint" id="parseHint" aria-live="polite"></div>
-
-      <section class="task-list" id="taskList" aria-label="Tasks"></section>
+    <div class="pane-scroll" id="paneScroll">
+      <div class="task-list" id="taskList" role="list"></div>
 
       <div class="completed-wrap" id="completedWrap" hidden>
-        <button class="completed-toggle" id="completedToggle" type="button" aria-expanded="false">
-          <span class="chev" aria-hidden="true">›</span>
-          <span id="completedLabel">Completed</span>
-        </button>
-        <section class="task-list done-list" id="completedList"></section>
+        <div class="completed-head">
+          <button class="completed-toggle" id="completedToggle" type="button" aria-expanded="false">
+            <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+            <span id="completedLabel">Completed</span>
+          </button>
+          <button class="btn-quiet" id="clearCompletedBtn" type="button">Clear completed</button>
+        </div>
+        <div class="task-list" id="completedList"></div>
       </div>
 
       <div class="empty" id="empty" hidden>
-        <div class="empty-mark" aria-hidden="true">✓</div>
         <p class="empty-title" id="emptyTitle">Nothing here</p>
-        <p class="empty-text" id="emptyText">Add your first task above.</p>
+        <p class="empty-text" id="emptyText">Add a task below.</p>
       </div>
-    </main>
-  </div>
+
+      <form class="add-row" id="quickAdd" autocomplete="off">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <input id="quickInput" type="text" placeholder="Add a task" aria-label="New task">
+      </form>
+    </div>
+  </section>
+
+  <!-- ====================================================== detail pane -->
+  <aside class="detail" id="detail" hidden aria-label="Task details">
+    <div class="detail-scroll">
+      <header class="detail-head">
+        <button class="task-check" id="dCheck" type="button" aria-label="Mark as done"></button>
+        <input class="detail-title" id="dTitle" type="text" placeholder="Task name" aria-label="Task name">
+        <button class="icon-btn star-btn" id="dStar" type="button" aria-label="Mark important" aria-pressed="false"></button>
+        <button class="icon-btn" id="dClose" type="button" aria-label="Close details">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="detail-body">
+        <button class="step-add" id="addStepBtn" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Add step
+        </button>
+        <div class="step-list" id="stepList"></div>
+
+        <div class="detail-sep"></div>
+
+        <button class="detail-row" id="dMyDay" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
+          <span id="dMyDayLabel">Add to My Day</span>
+        </button>
+
+        <label class="detail-row" id="dDueRow">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+          <span id="dDueLabel">Add due date</span>
+          <input id="dDue" type="date" aria-label="Due date">
+          <button class="icon-btn tiny" id="dDueClear" type="button" aria-label="Clear due date" hidden>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </label>
+
+        <label class="detail-row">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 9a8 8 0 0 1 13.5-3.5L20 8M20 15a8 8 0 0 1-13.5 3.5L4 16"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
+          <span>Repeat</span>
+          <select id="dRepeat" aria-label="Repeat">
+            <option value="none">Never</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </label>
+
+        <div class="detail-sep"></div>
+
+        <textarea class="detail-note" id="dNotes" rows="3" placeholder="Add note" aria-label="Note"></textarea>
+      </div>
+    </div>
+
+    <footer class="detail-foot">
+      <span id="dCreated">Created on —</span>
+      <button class="icon-btn" id="dDelete" type="button" aria-label="Delete task">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+      </button>
+    </footer>
+  </aside>
 </div>
 
-<!-- ----------------------------------------------------------- sign in -->
+<!-- =========================================================== account -->
+<div class="menu" id="accountMenu" role="menu" hidden>
+  <div class="menu-head">
+    <span class="menu-name" id="menuName">This device</span>
+    <span class="menu-sub" id="menuSub">Tasks are saved here</span>
+  </div>
+  <button class="menu-item" id="changePwBtn" type="button" role="menuitem" hidden>Change password</button>
+  <button class="menu-item" id="backupBtn" type="button" role="menuitem">Backup &amp; restore</button>
+  <button class="menu-item" id="themeMenuBtn" type="button" role="menuitem">Switch theme</button>
+  <button class="menu-item danger" id="signOutBtn" type="button" role="menuitem" hidden>Sign out</button>
+</div>
+
+<!-- ============================================================== auth -->
 <div class="auth" id="authScreen" hidden>
   <form class="auth-card" id="authForm" novalidate>
     <div class="auth-brand">
-      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#db4c3f"/><path d="M9 17l4.5 4.5L23 11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f8ff7"/><path d="M9 17l4.5 4.5L23 11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>To-Do</span>
     </div>
     <h1 class="auth-title" id="authTitle">Sign in</h1>
     <p class="auth-sub" id="authSub">Use your email and password to open your tasks.</p>
 
-    <label class="field">
-      <span>Email</span>
-      <input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com">
-    </label>
-    <label class="field" id="authNameField" hidden>
-      <span>Name</span>
-      <input id="authName" type="text" autocomplete="name" placeholder="Your name">
-    </label>
-    <label class="field">
-      <span>Password</span>
-      <input id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters">
-    </label>
+    <label class="field"><span>Email</span><input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+    <label class="field" id="authNameField" hidden><span>Name</span><input id="authName" type="text" autocomplete="name" placeholder="Your name"></label>
+    <label class="field"><span>Password</span><input id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
 
     <p class="auth-error" id="authError" hidden></p>
-
     <button class="btn btn-primary btn-block" id="authSubmit" type="submit">Sign in</button>
-
     <div class="auth-links">
       <button class="link-btn" id="authToggle" type="button">Create an account</button>
       <button class="link-btn" id="forgotBtn" type="button">Forgot password?</button>
@@ -162,60 +198,11 @@
   </form>
 </div>
 
-<!-- --------------------------------------------------------- task editor -->
-<dialog class="dialog" id="taskDialog">
-  <form method="dialog" class="dialog-form" id="taskForm">
-    <h2 class="dialog-title" id="taskDialogTitle">Edit task</h2>
-    <label class="field">
-      <span>Title</span>
-      <input id="fTitle" type="text" required maxlength="200">
-    </label>
-    <label class="field">
-      <span>Notes</span>
-      <textarea id="fNotes" rows="3" maxlength="2000" placeholder="Details, links, anything"></textarea>
-    </label>
-    <div class="field-row">
-      <label class="field">
-        <span>List</span>
-        <select id="fList"></select>
-      </label>
-      <label class="field">
-        <span>Due date</span>
-        <input id="fDue" type="date">
-      </label>
-    </div>
-    <div class="field-row">
-      <label class="field">
-        <span>Priority</span>
-        <select id="fPriority">
-          <option value="1">P1 — urgent</option>
-          <option value="2">P2 — high</option>
-          <option value="3">P3 — normal</option>
-          <option value="4">P4 — low</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Labels</span>
-        <input id="fLabels" type="text" placeholder="work, errand" maxlength="200">
-      </label>
-    </div>
-    <div class="dialog-actions">
-      <button type="button" class="btn btn-ghost danger" id="deleteTaskBtn">Delete</button>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn-ghost" id="cancelTaskBtn">Cancel</button>
-      <button type="submit" class="btn btn-primary" id="saveTaskBtn">Save</button>
-    </div>
-  </form>
-</dialog>
-
-<!-- --------------------------------------------------------- list editor -->
+<!-- ============================================================ dialogs -->
 <dialog class="dialog dialog-sm" id="listDialog">
   <form method="dialog" class="dialog-form" id="listForm">
     <h2 class="dialog-title" id="listDialogTitle">New list</h2>
-    <label class="field">
-      <span>Name</span>
-      <input id="listName" type="text" required maxlength="60" placeholder="e.g. Work">
-    </label>
+    <label class="field"><span>Name</span><input id="listName" type="text" required maxlength="60" placeholder="e.g. University"></label>
     <div class="dialog-actions">
       <button type="button" class="btn btn-ghost danger" id="deleteListBtn" hidden>Delete list</button>
       <span class="spacer"></span>
@@ -225,27 +212,14 @@
   </form>
 </dialog>
 
-<!-- ------------------------------------------------------- change password -->
 <dialog class="dialog dialog-sm" id="pwDialog">
   <form method="dialog" class="dialog-form" id="pwForm">
     <h2 class="dialog-title">Change password</h2>
     <p class="dialog-text">Enter your current password, then choose a new one. Nothing is sent by email.</p>
-    <label class="field">
-      <span>Email</span>
-      <input id="pwEmail" type="email" required autocomplete="email">
-    </label>
-    <label class="field">
-      <span>Current password</span>
-      <input id="pwCurrent" type="password" required autocomplete="current-password">
-    </label>
-    <label class="field">
-      <span>New password</span>
-      <input id="pwNew" type="password" required minlength="6" autocomplete="new-password">
-    </label>
-    <label class="field">
-      <span>Confirm new password</span>
-      <input id="pwConfirm" type="password" required minlength="6" autocomplete="new-password">
-    </label>
+    <label class="field"><span>Email</span><input id="pwEmail" type="email" required autocomplete="email"></label>
+    <label class="field"><span>Current password</span><input id="pwCurrent" type="password" required autocomplete="current-password"></label>
+    <label class="field"><span>New password</span><input id="pwNew" type="password" required minlength="6" autocomplete="new-password"></label>
+    <label class="field"><span>Confirm new password</span><input id="pwConfirm" type="password" required minlength="6" autocomplete="new-password"></label>
     <p class="auth-error" id="pwError" hidden></p>
     <div class="dialog-actions">
       <span class="spacer"></span>
@@ -255,7 +229,6 @@
   </form>
 </dialog>
 
-<!-- ------------------------------------------------------- backup / data -->
 <dialog class="dialog dialog-sm" id="dataDialog">
   <div class="dialog-form">
     <h2 class="dialog-title">Backup &amp; restore</h2>
@@ -273,8 +246,10 @@
   </div>
 </dialog>
 
+<div class="scrim" id="scrim" hidden></div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

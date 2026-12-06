@@ -12,34 +12,39 @@ blank and everything is saved on the device instead, with no login screen.
 
 ## Features
 
-- **Lists** — Inbox plus your own lists; rename or delete them (tasks move to Inbox).
-- **Smart views** — Inbox, Today (includes overdue), Upcoming, Completed.
-- **Due dates** — pick one in the editor, or type it: `tomorrow`, `today`,
-  `in 3 days`, `+2d`, `friday`, `next monday`, `31/12`, `2026-12-31`.
-- **Priorities** — P1–P4, typed inline as `p1`…`p4`.
-- **Labels** — typed inline as `#work #errand`, shown as chips.
-- **Notes** — a second line of detail on any task.
-- **Search** — matches title, notes, labels and list name; multi-word AND search.
-- **Sorting** — manual order, due date, priority, newest first.
-- **Drag to reorder** — drag a task up or down in manual order; the order is saved.
-- **Keyboard** — `n` focuses quick add, `/` focuses search, `Esc` closes.
-- **Dark / light theme** — follows your system on first visit, then remembers.
-- **Backup** — export all tasks and lists to JSON, import them back.
-- **Email + password accounts** — sign up, sign in, sign out, with each account's
-  tasks kept in Firestore under its own user id.
-- **Change password** — "forgot password" asks for the current password and sets a
-  new one. No OTP, no reset email, no SMTP.
-- **Navbar** — logo, search, theme icon and an account menu (name, change password,
-  backup, sign out).
-- **Undo delete** — deleting a task shows a toast with an **Undo** button for five seconds.
-- **Clear completed** — one button in the Completed view removes them all, after a confirm.
-- **Offline and installable** — a service worker caches the app so it opens with no
-  network, and `manifest.webmanifest` lets you install it to a phone home screen or
-  a desktop window.
-- **Open-task count in the tab title** — `(4) To-Do`, so you see it in a background tab.
-- **Mobile** — the sidebar becomes a drawer below 860px.
-- **Build stamp** — version and date in the sidebar footer, so you can tell which
-  copy you are looking at.
+The layout follows Microsoft To Do: a rail with your account, search and lists, a
+list pane with the tasks, and a detail pane on the right for the selected task.
+
+- **My Day** — tasks you flag with *Add to My Day*, for what you plan to do today.
+- **Important** — anything you star, from the row or the detail pane.
+- **Planned** — every task that has a due date, with the count on the rail.
+- **Tasks** — everything still open; **lists** group tasks further, each with its
+  own colour and count. Rename or delete a list from the `⋯` on its row.
+- **Detail pane** — click a task: editable title, star, *Add to My Day*, due date,
+  repeat, note, "Created on …" and delete. Edits save as you type.
+- **Steps** — `Add step` gives a task a checklist; tick them off independently.
+- **Repeat** — daily, weekly or monthly: completing a repeating task creates the
+  next occurrence with the due date moved on.
+- **Inline add** — the `+ Add a task` row at the bottom of the list; it stays
+  focused so you can add several in a row.
+- **Quick add syntax** — type `tomorrow`, `in 3 days`, `+2d`, `friday`,
+  `next monday`, `31/12`, `2026-12-31`, `#label`, and `p1`/`p2` to make it
+  important.
+- **Search** — matches title, notes, labels and list name; done tasks are folded
+  into the results.
+- **Sorting** — manual, due date, important, newest, A to Z.
+- **Drag to reorder** — in manual order; the order is saved.
+- **Completed** — a collapsible block at the bottom of the list, with *Clear
+  completed* beside it.
+- **Undo delete** — the toast keeps an Undo button for five seconds.
+- **Accounts** — email + password sign-in, sign-up, sign-out, and *change
+  password* via the current password (no email, no OTP).
+- **Dark and light themes** — dark by default; the sun/moon button in the rail
+  switches and remembers your choice.
+- **Keyboard** — `/` search, `n` new task, `Esc` closes the detail pane.
+- **Offline and installable** — a service worker caches the app.
+- **Backup** — export/import all tasks and lists as JSON; clear all tasks.
+- **Build stamp** — version and date in the sidebar footer.
 
 ## Run it locally
 
