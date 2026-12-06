@@ -47,6 +47,7 @@ const state = {
   theme: 'dark',
   loading: true,
   loadError: '',
+  authResolved: false,
   authUser: null,
   pendingSeed: false,
 };
@@ -121,6 +122,8 @@ const dom = {
   importFile: $('#importFile'),
   clearAllBtn: $('#clearAllBtn'),
   toasts: $('#toasts'),
+  bootSplash: $('#bootSplash'),
+  bootText: $('#bootText'),
   authScreen: $('#authScreen'),
   authForm: $('#authForm'),
   authTitle: $('#authTitle'),
@@ -724,6 +727,17 @@ function hideAuthScreen() {
   showAuthError('');
 }
 
+/* ------------------------------------------------------------ boot splash */
+function showBootSplash(text = 'Loading your tasks…') {
+  if (!dom.bootSplash) return;
+  dom.bootText.textContent = text;
+  dom.bootSplash.hidden = false;
+}
+
+function hideBootSplash() {
+  if (dom.bootSplash) dom.bootSplash.hidden = true;
+}
+
 /* ------------------------------------------------------- password reset mail */
 function openReset() {
   dom.authForm.hidden = true;
@@ -848,6 +862,10 @@ function subscribeToStore() {
     state.tasks = snap.tasks;
     state.lists = snap.lists;
     state.loading = Boolean(snap.loading);
+    if (state.view.type === 'list' && !snap.loading && !snap.lists.some((l) => l.id === state.view.id)) {
+      state.view = { type: 'tasks', id: null };
+      saveView();
+    }
     if (!snap.loading) state.loadError = '';
     if (state.selectedId && !state.tasks.some((t) => t.id === state.selectedId)) state.selectedId = null;
     render();
@@ -903,8 +921,30 @@ function registerServiceWorker() {
 }
 
 /* ------------------------------------------------------------- navigation */
+const VIEW_KEY = 'todo-app.view';
+
+function saveView() {
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify(state.view));
+  } catch (err) {
+    /* storage may be unavailable; the view just won't be remembered */
+  }
+}
+
+function restoreView() {
+  try {
+    const raw = localStorage.getItem(VIEW_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && typeof saved.type === 'string') state.view = { type: saved.type, id: saved.id ?? null };
+  } catch (err) {
+    /* ignore a corrupt entry */
+  }
+}
+
 function setView(type, id = null) {
   state.view = { type, id };
+  saveView();
   state.showCompleted = false;
   state.search = '';
   dom.search.value = '';
@@ -1187,6 +1227,7 @@ function bindDragAndDrop() {
 /* ------------------------------------------------------------------ init */
 function paintStaticChrome() {
   if (dom.stamp) dom.stamp.textContent = `v${APP_VERSION} · ${BUILD_STAMP}`;
+  restoreView();
   let saved = null;
   try {
     saved = localStorage.getItem('todo-app.theme');
@@ -1205,6 +1246,7 @@ async function init() {
 
   if (!authEnabled) {
     // Accounts only: with no Firebase config there is nothing to sign in to.
+    hideBootSplash();
     showAuthScreen();
     authFailed = true;
     authFailureMessage = 'Sign-in is not set up yet. Add your Firebase project values to js/config.js, then reload.';
@@ -1214,7 +1256,7 @@ async function init() {
     return;
   }
 
-  showAuthScreen();
+  showBootSplash('Checking your session…');
   try {
     authApi = await createAuth();
     authReady = Boolean(authApi);
@@ -1226,13 +1268,27 @@ async function init() {
     authFailureMessage = /import|fetch|network|reach|module/i.test(String(err.message || ''))
       ? 'Could not load Firebase. Check your internet connection and the values in js/config.js, then reload the page.'
       : friendlyAuthError(err);
+    hideBootSplash();
     dom.authSubmit.disabled = true;
     dom.authSubmit.textContent = 'Unavailable';
     showAuthError(authFailureMessage);
+    showAuthScreen();
     return;
   }
 
+  // Never show the sign-in card until Firebase has answered, otherwise every
+  // refresh flashes a login page at a user who is already signed in.
+  const firstAnswer = setTimeout(() => {
+    if (state.authResolved) return;
+    state.authResolved = true;
+    hideBootSplash();
+    showAuthScreen();
+  }, 9000);
+
   authApi.onChange(async (user) => {
+    state.authResolved = true;
+    clearTimeout(firstAnswer);
+    hideBootSplash();
     state.authUser = user;
     setAccountUI(user);
     if (!user) {
