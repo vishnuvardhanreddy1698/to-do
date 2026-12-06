@@ -92,7 +92,6 @@ const dom = {
   menuName: $('#menuName'),
   menuSub: $('#menuSub'),
   changePwBtn: $('#changePwBtn'),
-  starterBtn: $('#starterBtn'),
   backupBtn: $('#backupBtn'),
   themeMenuBtn: $('#themeMenuBtn'),
   signOutBtn: $('#signOutBtn'),
@@ -348,7 +347,7 @@ function renderPane() {
       dom.emptyText.textContent = `Nothing found for “${state.search}”.`;
     } else {
       dom.emptyTitle.textContent = 'Nothing here yet';
-      dom.emptyText.textContent = 'Add a task below, or use “Add starter tasks” in the account menu.';
+      dom.emptyText.textContent = 'Add your first task below.';
     }
   }
 
@@ -665,7 +664,6 @@ function setAccountUI(user) {
   dom.accountBtn.innerHTML = initials ? escapeHtml(initials) : icon('user', 18);
   dom.accountBtn.title = name || 'Account';
   dom.changePwBtn.hidden = !user;
-  dom.starterBtn.hidden = !user;
   dom.signOutBtn.hidden = !user;
 }
 
@@ -883,8 +881,24 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if (location.protocol !== 'https:' && !local) return;
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline support not registered:', err));
+
+  // A new service worker taking over reloads the page once, so a deploy is never
+  // hidden behind an old cached copy.
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      reg.update().catch(() => {});
+    } catch (err) {
+      console.warn('Offline support not registered:', err);
+    }
   });
 }
 
@@ -963,13 +977,6 @@ function bindEvents() {
   });
 
   dom.changePwBtn.addEventListener('click', openPasswordDialog);
-  dom.starterBtn.addEventListener('click', async () => {
-    closeAccountMenu();
-    if (!store) return;
-    if (state.tasks.length && !window.confirm(`You already have ${state.tasks.length} task(s). Add the 7 starter tasks as well?`)) return;
-    const added = await run(() => seedStarterContent(store), 'Could not add the starter tasks');
-    if (added !== undefined) showToast('Starter tasks added');
-  });
   dom.backupBtn.addEventListener('click', () => {
     closeAccountMenu();
     dom.dataDialog.showModal();
