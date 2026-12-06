@@ -1,27 +1,22 @@
 /**
- * Firebase configuration.
+ * Firebase configuration for the to-do project (Spark plan).
  *
- * Paste the values from:
- *   Firebase Console → Project settings (gear) → Your apps → the Web app (</>)
- *   → "SDK setup and configuration" → Config.
+ * These web values are public identifiers, not secrets — they ship in the page
+ * anyway. What protects the data is firestore.rules: a signed-in user can only
+ * read and write documents under users/{their own uid}.
  *
- * These web values are public identifiers, not secrets. Access is controlled by
- * firestore.rules, which only lets a signed-in user read and write their own
- * documents.
- *
- * The app is accounts-only: until `apiKey` and `projectId` are filled in it shows
- * "Sign-in is not set up yet" instead of the task list. There is no offline mode.
+ * Analytics is deliberately not included: this app never calls getAnalytics().
  */
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyDl3oZrIEohUoLyPuHAxZnu06U5WLQV0pQ',
+  authDomain: 'to-do-d47ef.firebaseapp.com',
+  projectId: 'to-do-d47ef',
+  storageBucket: 'to-do-d47ef.firebasestorage.app',
+  messagingSenderId: '352370035313',
+  appId: '1:352370035313:web:ea07da8e715dd21a9c29d0',
 };
 
 export const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-export const APP_VERSION = '3.1.0';
+export const APP_VERSION = '3.2.0';
 export const BUILD_STAMP = '2026-12-06';
