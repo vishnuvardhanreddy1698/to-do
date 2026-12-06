@@ -182,7 +182,10 @@ Health check URL after deploy:
 index.html          markup and dialogs
 css/styles.css      design tokens, layout, dark theme, responsive rules
 js/config.js        Firebase config + version stamp  ← the only file you edit
-js/firebase.js      one shared Firebase app (auth + Firestore)
+js/firebase.js      one shared Firebase app (auth + Firestore), loaded from the local bundle
+vendor/firebase.bundle.js  the Firebase SDK, bundled with esbuild and served from this repo
+                     (no request to gstatic.com, so a school/office filter or an
+                     ad-blocker cannot stop the app from starting)
 js/auth.js          email/password sign-in, sign-up, change password, error messages
 js/store.js         data layer: LocalStore (localStorage) and FirebaseStore (Firestore)
 js/dates.js         date helpers + the natural-language parser

@@ -1,12 +1,14 @@
 /**
  * One Firebase app for the whole page: auth and Firestore share it.
- * Loaded only when js/config.js has real values, so the app works with no
- * backend at all.
+ *
+ * The SDK is bundled into vendor/firebase.bundle.js and served from this repo, so
+ * the app never requests gstatic.com — a network filter, an ad-blocker or a school
+ * firewall cannot stop it from starting.
  */
 
 import { firebaseConfig, hasFirebaseConfig } from './config.js';
 
-const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+const BUNDLE_URL = '../vendor/firebase.bundle.js';
 
 let bundle = null;
 let loading = null;
@@ -25,23 +27,19 @@ export async function getFirebase() {
 
   loading = withTimeout(
     (async () => {
-      const [appMod, authMod, fsMod] = await Promise.all([
-        import(`${SDK}/firebase-app.js`),
-        import(`${SDK}/firebase-auth.js`),
-        import(`${SDK}/firebase-firestore.js`),
-      ]);
-      const app = appMod.initializeApp(firebaseConfig);
+      const mod = await import(BUNDLE_URL);
+      const app = mod.initializeApp(firebaseConfig);
       bundle = {
         app,
-        authMod,
-        fsMod,
-        auth: authMod.getAuth(app),
-        db: fsMod.getFirestore(app),
+        authMod: mod.auth,
+        fsMod: mod.firestore,
+        auth: mod.auth.getAuth(app),
+        db: mod.firestore.getFirestore(app),
       };
       return bundle;
     })(),
     12000,
-    'Could not reach Firebase. Check your connection, then reload.',
+    'Could not start Firebase from the bundled SDK. Reload the page.',
   );
 
   return loading;
