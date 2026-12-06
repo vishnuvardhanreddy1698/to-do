@@ -39,6 +39,11 @@ python3 -m http.server 8080
 
 ## Connect Firebase (optional)
 
+**Do you need it?** No. Without Firebase the app runs in demo mode: tasks are
+saved in the browser's `localStorage`, which survives refreshes and restarts on
+that device, and JSON export/import covers backup. Add Firebase only if you want
+tasks to follow you across devices/browsers, or a real backend on your resume.
+
 1. [Firebase Console](https://console.firebase.google.com) → **Add project**.
 2. **Build → Firestore Database → Create database** → production mode → pick a region.
 3. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable**.
@@ -71,23 +76,32 @@ match /users/{uid}/{document=**} {
 }
 ```
 
-## Deploy to Vercel
+## Deploy to Render
 
-It is a static site, so there is nothing to build.
+It is a static site: no build step, no server, no environment variables.
 
-1. Push this repo to GitHub.
-2. [vercel.com/new](https://vercel.com/new) → **Import** the repo.
-3. Framework preset: **Other**. Build command: empty. Output directory: `.` (default).
-4. **Deploy**, then add your Vercel domain to Firebase:
-   **Authentication → Settings → Authorized domains → Add domain** → `your-app.vercel.app`.
+1. Push this repo to GitHub (already done: `vishnuvardhanreddy1698/to-do`).
+2. [dashboard.render.com](https://dashboard.render.com) → **New +** → **Static Site**.
+3. Connect GitHub and pick the `to-do` repo, then set:
+   - **Build Command**: leave **empty**
+   - **Publish Directory**: `.`
+4. **Create Static Site**. The first deploy takes a few seconds; the URL looks
+   like `https://to-do-xxxx.onrender.com`.
+5. If you turned Firebase on, add that host under
+   **Authentication → Settings → Authorized domains** (for example
+   `to-do-xxxx.onrender.com`). Without it, anonymous sign-in fails on the live
+   domain even though it worked on `localhost`.
 
-Or from the CLI:
+After that, every push to `main` redeploys automatically — check that
+**Auto-Deploy** is set to *Yes* in the service's Settings → Build & Deploy.
 
-```bash
-npm i -g vercel
-vercel          # preview deploy
-vercel --prod   # production deploy
-```
+No `render.yaml` is needed; the dashboard settings above are enough.
+
+### Alternative: Vercel
+
+Same idea — import the repo, Framework preset **Other**, build command empty,
+output directory `.`, then **Deploy**. Add the resulting domain to Firebase's
+authorized domains too.
 
 ## Project structure
 
