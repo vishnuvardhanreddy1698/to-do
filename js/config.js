@@ -1,17 +1,16 @@
 /**
  * Firebase configuration.
  *
- * Leave `apiKey` empty  ->  the app runs in DEMO MODE: everything is saved in
- *                           this browser's localStorage. No account needed.
- *
- * Fill it in            ->  the app signs in anonymously and syncs to Firestore.
- *
- * Where to get these values:
- *   Firebase Console -> Project settings (gear) -> Your apps -> Web app (</>)
- *   -> "SDK setup and configuration" -> Config.
+ * Paste the values from:
+ *   Firebase Console → Project settings (gear) → Your apps → the Web app (</>)
+ *   → "SDK setup and configuration" → Config.
  *
  * These web values are public identifiers, not secrets. Access is controlled by
- * firestore.rules, which only lets a signed-in user touch their own documents.
+ * firestore.rules, which only lets a signed-in user read and write their own
+ * documents.
+ *
+ * The app is accounts-only: until `apiKey` and `projectId` are filled in it shows
+ * "Sign-in is not set up yet" instead of the task list. There is no offline mode.
  */
 export const firebaseConfig = {
   apiKey: '',
