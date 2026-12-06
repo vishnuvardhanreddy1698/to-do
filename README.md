@@ -133,7 +133,20 @@ Same idea — import the repo, Framework preset **Other**, build command empty,
 output directory `.`, then **Deploy**. Add the resulting domain to Firebase's
 authorized domains too.
 
-## Cloud Functions
+## Cloud Functions (optional, needs the Blaze plan)
+
+**Skip this if you are on the free Spark plan.** Everything the app does — accounts,
+tasks, lists, steps, repeat, sync — runs on Spark: Authentication and Firestore are
+free. Only Cloud Functions need Blaze. Without them you lose two conveniences:
+My Day is not reset at midnight by the server, and deleting an account leaves its
+Firestore documents behind (clear them from the console if that ever matters).
+
+`firebase.json` therefore deploys **rules only**. To add functions later, upgrade to
+Blaze and put this block back in `firebase.json`:
+
+```json
+"functions": [{ "source": "functions", "codebase": "default" }]
+```
 
 `functions/index.js` holds three functions (Node 20 runtime, `firebase-admin` 12):
 
@@ -143,7 +156,7 @@ authorized domains too.
 | `cleanupOnUserDelete` | auth trigger, account deleted | deletes `users/{uid}` and everything under it, so no orphaned data is left |
 | `api` | HTTPS request | health check — returns `{ ok: true, service: "to-do" }` |
 
-Deploy them once, from your machine:
+Deploy them once, from your machine (Blaze plan required):
 
 ```bash
 npm i -g firebase-tools
@@ -154,9 +167,11 @@ cd functions && npm install && cd ..
 firebase deploy --only functions
 ```
 
-Cloud Functions need the **Blaze (pay as you go)** plan; the free Spark plan
-refuses to deploy them. For this app the monthly cost is a rounding error (a
-handful of Firestore reads a day), but set a budget alert anyway.
+On Spark, deploy just the security rules instead:
+
+```bash
+firebase deploy --only firestore:rules
+```
 
 Health check URL after deploy:
 `https://asia-south1-<your-project-id>.cloudfunctions.net/api`
