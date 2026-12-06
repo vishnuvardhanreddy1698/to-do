@@ -556,6 +556,8 @@ button { cursor: pointer; }
 .auth-title { margin: 4px 0 0; font-size: 20px; }
 .auth-sub { margin: 0 0 2px; font-size: 13px; color: var(--muted); }
 .auth-error { margin: 0; padding: 8px 10px; border-radius: var(--radius); background: rgba(255, 123, 114, .14); color: var(--red); font-size: 12.5px; }
+.auth-ok { margin: 0; padding: 8px 10px; border-radius: var(--radius); background: rgba(108, 203, 143, .14); color: var(--green); font-size: 12.5px; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
 .btn-block { width: 100%; padding: 10px; }
 .auth-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 2px; }
 

@@ -177,11 +177,13 @@
 
 <!-- ============================================================== auth -->
 <div class="auth" id="authScreen" hidden>
-  <form class="auth-card" id="authForm" novalidate>
+  <div class="auth-card">
     <div class="auth-brand">
       <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f8ff7"/><path d="M9 17l4.5 4.5L23 11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>To-Do</span>
     </div>
+
+    <form id="authForm" class="auth-form" novalidate>
     <h1 class="auth-title" id="authTitle">Sign in</h1>
     <p class="auth-sub" id="authSub">Use your email and password to open your tasks.</p>
 
@@ -195,7 +197,20 @@
       <button class="link-btn" id="authToggle" type="button">Create an account</button>
       <button class="link-btn" id="forgotBtn" type="button">Forgot password?</button>
     </div>
-  </form>
+    </form>
+
+    <form id="resetForm" class="auth-form" novalidate hidden>
+      <h1 class="auth-title">Reset your password</h1>
+      <p class="auth-sub">Enter your email and we'll send you a link to choose a new password.</p>
+      <label class="field"><span>Email</span><input id="resetEmail" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <p class="auth-error" id="resetError" hidden></p>
+      <p class="auth-ok" id="resetOk" hidden></p>
+      <button class="btn btn-primary btn-block" id="resetSubmit" type="submit">Send reset link</button>
+      <div class="auth-links">
+        <button class="link-btn" id="resetBack" type="button">Back to sign in</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <!-- ============================================================ dialogs -->

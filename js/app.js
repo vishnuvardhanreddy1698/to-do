@@ -139,6 +139,12 @@ const dom = {
   pwConfirm: $('#pwConfirm'),
   pwError: $('#pwError'),
   pwSaveBtn: $('#pwSaveBtn'),
+  resetForm: $('#resetForm'),
+  resetEmail: $('#resetEmail'),
+  resetError: $('#resetError'),
+  resetOk: $('#resetOk'),
+  resetSubmit: $('#resetSubmit'),
+  resetBack: $('#resetBack'),
 };
 
 /* ----------------------------------------------------------------- utils */
@@ -687,13 +693,58 @@ function showAuthError(message) {
 function showAuthScreen() {
   setAuthMode('signin');
   dom.authScreen.hidden = false;
+  dom.resetForm.hidden = true;
+  dom.authForm.hidden = false;
   dom.app.setAttribute('aria-hidden', 'true');
 }
 
 function hideAuthScreen() {
   dom.authScreen.hidden = true;
   dom.app.removeAttribute('aria-hidden');
+  dom.resetForm.hidden = true;
+  dom.authForm.hidden = false;
   showAuthError('');
+}
+
+/* ------------------------------------------------------- password reset mail */
+function openReset() {
+  dom.authForm.hidden = true;
+  dom.resetForm.hidden = false;
+  dom.resetEmail.value = dom.authEmail.value.trim();
+  dom.resetError.hidden = true;
+  dom.resetOk.hidden = true;
+  dom.resetEmail.focus();
+}
+
+function closeReset() {
+  dom.resetForm.hidden = true;
+  dom.authForm.hidden = false;
+  dom.authEmail.focus();
+}
+
+async function handleResetSubmit(event) {
+  event.preventDefault();
+  const email = dom.resetEmail.value.trim();
+  dom.resetError.hidden = true;
+  dom.resetOk.hidden = true;
+  const fail = (message) => {
+    dom.resetError.textContent = message;
+    dom.resetError.hidden = false;
+  };
+  if (!email) return fail('Enter your email address.');
+  if (!authApi) return fail('Still connecting to the sign-in service. Try again in a moment.');
+
+  dom.resetSubmit.disabled = true;
+  try {
+    await authApi.sendReset(email);
+    dom.resetOk.textContent = `If an account exists for ${email}, a reset link is on its way. Check the inbox and the spam folder.`;
+    dom.resetOk.hidden = false;
+  } catch (err) {
+    console.error(err);
+    fail(friendlyAuthError(err));
+  } finally {
+    dom.resetSubmit.disabled = false;
+  }
 }
 
 async function handleAuthSubmit(event) {
@@ -905,8 +956,10 @@ function bindEvents() {
   dom.authToggle.addEventListener('click', () => setAuthMode(authMode === 'signup' ? 'signin' : 'signup'));
   dom.forgotBtn.addEventListener('click', () => {
     setAuthMode('signin');
-    openPasswordDialog();
+    openReset();
   });
+  dom.resetForm.addEventListener('submit', handleResetSubmit);
+  dom.resetBack.addEventListener('click', closeReset);
   dom.pwForm.addEventListener('submit', savePassword);
   $('#pwCancelBtn').addEventListener('click', () => dom.pwDialog.close());
 

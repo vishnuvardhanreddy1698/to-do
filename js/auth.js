@@ -1,9 +1,11 @@
 /**
  * Email + password auth on Firebase.
  *
- * No email is ever sent from this app: "forgot password" means the user proves
- * they know the current password, then sets a new one (re-authenticate →
- * updatePassword). No OTP, no SMTP, no reset links.
+ * Two ways to change a password:
+ *   - "Forgot password" on the sign-in screen emails a reset link (Firebase
+ *     sends it; no SMTP is configured or needed here).
+ *   - "Change password" in the account menu asks for the current password and
+ *     sets a new one, with no email at all.
  *
  * When js/config.js has no Firebase values, createAuth() returns null and the
  * app keeps everything on the device instead of showing a login screen.
@@ -14,6 +16,7 @@ import { getFirebase } from './firebase.js';
 
 const MESSAGES = {
   'auth/invalid-email': 'That email address does not look right.',
+  'auth/missing-email': 'Enter your email address.',
   'auth/missing-password': 'Enter your password.',
   'auth/weak-password': 'Use at least 6 characters for the password.',
   'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
@@ -74,9 +77,14 @@ export async function createAuth() {
       await authMod.signOut(auth);
     },
 
+    /** Firebase sends the reset email itself; no SMTP is involved on our side. */
+    async sendReset(email) {
+      await authMod.sendPasswordResetEmail(auth, email.trim());
+    },
+
     /**
-     * "Forgot password" without email: prove the current password, set a new one.
-     * Works from the login screen (no session) and from the account menu.
+     * Change the password by proving the current one. Works from the login
+     * screen (no session yet) and from the account menu.
      */
     async changePassword(email, currentPassword, newPassword) {
       const clean = email.trim();
