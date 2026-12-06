@@ -3,6 +3,9 @@
 A fast, Todoist-style task manager in plain HTML, CSS and JavaScript — no build
 step, no framework, no npm install. Open `index.html` and it works.
 
+**Live:** <https://to-do-qedz.onrender.com/> — deployed on Render as a static site
+(`render.yaml` blueprint, no build command, publish directory `.`).
+
 Optional Firebase backend: fill in `js/config.js` and the same UI syncs to
 Firestore in realtime with anonymous sign-in. Leave it blank and everything is
 saved in the browser (demo mode).
@@ -86,8 +89,12 @@ match /users/{uid}/{document=**} {
 
 It is a static site: no build step, no server, no environment variables.
 
+This repo is already deployed at <https://to-do-qedz.onrender.com/> from the
+`render.yaml` blueprint. To redeploy from scratch:
+
 1. Push this repo to GitHub (already done: `vishnuvardhanreddy1698/to-do`).
-2. [dashboard.render.com](https://dashboard.render.com) → **New +** → **Static Site**.
+2. [dashboard.render.com](https://dashboard.render.com) → **New +** → **Blueprint**
+   (reads `render.yaml`) or **Static Site** (same settings by hand).
 3. Connect GitHub and pick the `to-do` repo, then set:
    - **Build Command**: leave **empty**
    - **Publish Directory**: `.`
