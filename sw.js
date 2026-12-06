@@ -6,7 +6,7 @@
  * last working copy. Bump CACHE when the core asset list changes.
  */
 
-const CACHE = 'to-do-v11';
+const CACHE = 'to-do-v12';
 const CORE = [
   './',
   './index.html',

@@ -18,5 +18,5 @@ export const firebaseConfig = {
 
 export const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-export const APP_VERSION = '3.5.0';
+export const APP_VERSION = '3.5.1';
 export const BUILD_STAMP = '2026-12-06';

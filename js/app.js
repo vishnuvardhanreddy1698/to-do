@@ -1256,17 +1256,40 @@ async function init() {
     return;
   }
 
+  // The splash must never outlive a failed or hanging SDK load, so the timers
+  // start before anything is awaited.
   showBootSplash('Checking your session…');
+  let bootSettled = false;
+  const bootSlow = setTimeout(() => {
+    if (!bootSettled) showBootSplash('Still connecting to Firebase…');
+  }, 4000);
+  const bootFallback = setTimeout(() => {
+    if (bootSettled) return;
+    bootSettled = true;
+    hideBootSplash();
+    showAuthScreen();
+    showAuthError(
+      'Still connecting to Firebase. If this keeps happening, an ad-blocker, a school/office network or a browser extension may be blocking gstatic.com — try a private window.',
+    );
+  }, 12000);
+
+  const finishBoot = () => {
+    bootSettled = true;
+    clearTimeout(bootSlow);
+    clearTimeout(bootFallback);
+  };
+
   try {
     authApi = await createAuth();
     authReady = Boolean(authApi);
     setAuthMode(authMode);
   } catch (err) {
     console.error(err);
+    finishBoot();
     authReady = false;
     authFailed = true;
     authFailureMessage = /import|fetch|network|reach|module/i.test(String(err.message || ''))
-      ? 'Could not load Firebase. Check your internet connection and the values in js/config.js, then reload the page.'
+      ? 'Could not load Firebase. An ad-blocker or network filter may be blocking gstatic.com; try a private window, and check the values in js/config.js.'
       : friendlyAuthError(err);
     hideBootSplash();
     dom.authSubmit.disabled = true;
@@ -1281,6 +1304,7 @@ async function init() {
   const firstAnswer = setTimeout(() => {
     if (state.authResolved) return;
     state.authResolved = true;
+    finishBoot();
     hideBootSplash();
     showAuthScreen();
   }, 9000);
@@ -1288,6 +1312,7 @@ async function init() {
   authApi.onChange(async (user) => {
     state.authResolved = true;
     clearTimeout(firstAnswer);
+    finishBoot();
     hideBootSplash();
     state.authUser = user;
     setAccountUI(user);
